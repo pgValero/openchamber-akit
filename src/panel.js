@@ -459,7 +459,7 @@ function render() {
         for (const item of items) rows.push(itemView(item, a));
       }
     }
-    const unmanagedAll = a.unmanaged ?? [];
+    const unmanagedAll = data.unmanaged ?? [];
     const unmanagedItems = unmanagedAll.filter(unmanagedMatches);
     if (unmanagedItems.length) {
       shown += unmanagedItems.length;
