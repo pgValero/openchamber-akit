@@ -62,6 +62,39 @@ async function akitJson(cwd) {
   throw new Error(`Cannot run akit list. Install it with: uv tool install federated-agent-kits\n${detail}`.trim());
 }
 
+async function akitDoctor(cwd) {
+  const tryRun = async (cmd, args) => {
+    try {
+      const r = await run(cmd, args, { cwd, timeout: 20000 });
+      const text = r.stdout.trim();
+      if (text.startsWith('{')) {
+        try {
+          const payload = JSON.parse(text);
+          return {
+            healthy: payload.healthy !== false,
+            findings: (Array.isArray(payload.findings) ? payload.findings : []).map((finding) => ({
+              check: String(finding?.check ?? ''),
+              what: String(finding?.what ?? ''),
+              fix: String(finding?.fix ?? ''),
+            })),
+            error: null,
+          };
+        } catch {}
+      }
+      return { error: (r.stderr || r.stdout || `exited ${r.code}`).trim() };
+    } catch (e) {
+      const error = String(e?.message ?? e);
+      return { error, missing: /not found|no such file|cannot start|ENOENT|program not found/i.test(error) };
+    }
+  };
+  const first = await tryRun('akit', ['doctor', '--json']);
+  if (!first.error) return first;
+  if (!first.missing) return { healthy: null, findings: [], error: first.error };
+  const second = await tryRun('uvx', ['--from', 'federated-agent-kits', 'akit', 'doctor', '--json']);
+  if (!second.error) return second;
+  return { healthy: null, findings: [], error: `${first.error}\nuvx: ${second.error}` };
+}
+
 async function worktreeRoot(cwd) {
   try {
     const r = await run('git', ['rev-parse', '--show-toplevel'], { cwd, timeout: 5000 });
@@ -158,14 +191,14 @@ function pruneWatches() {
 }
 
 async function collect(cwd) {
-  const [stdout, root] = await Promise.all([akitJson(cwd), worktreeRoot(cwd)]);
+  const [stdout, root, doctor] = await Promise.all([akitJson(cwd), worktreeRoot(cwd), akitDoctor(cwd)]);
   const payload = JSON.parse(stdout);
   const analysis = normalizeList(payload);
   const descriptions = await readDescriptions(analysis.items);
   const rendered = analysis.items.flatMap((item) => item.targets.map((target) => target.path));
   const unmanaged = await scanUnmanaged({ root, home: homedir(), rendered });
   syncWatches(cwd, root, payload.manifests?.user ?? null);
-  return { cwd, home: homedir(), analysis, descriptions, unmanaged };
+  return { cwd, home: homedir(), analysis, descriptions, unmanaged, doctor };
 }
 
 async function inventory(cwd, fresh) {

@@ -46,7 +46,11 @@ let port = 45900 + Math.floor(Math.random() * 500);
 test('service runs akit, normalizes and returns descriptions', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'akit-bin-'));
   const cwd = await mkdtemp(join(tmpdir(), 'akit-cwd-'));
-  await writeFile(join(dir, 'akit'), `#!/bin/sh\ncat <<'EOF'\n${JSON.stringify(PAYLOAD)}\nEOF\n`);
+  const doctor = { healthy: false, findings: [{ check: 'collision', what: 'Two kits want x', fix: 'akit render' }] };
+  await writeFile(
+    join(dir, 'akit'),
+    `#!/bin/sh\nif [ "$1" = "doctor" ]; then\ncat <<'EOF'\n${JSON.stringify(doctor)}\nEOF\nexit 2\nfi\ncat <<'EOF'\n${JSON.stringify(PAYLOAD)}\nEOF\n`,
+  );
   await chmod(join(dir, 'akit'), 0o755);
   const servicePort = String(port++);
   const child = await startService({
@@ -65,6 +69,8 @@ test('service runs akit, normalizes and returns descriptions', async (t) => {
   assert.equal(body.analysis.items[0].status, 'none');
   assert.equal(body.descriptions['/cache/kits/rules/style.md'], null);
   assert.equal(body.home.length > 0, true);
+  assert.equal(body.doctor.findings[0].what, 'Two kits want x');
+  assert.equal(body.doctor.findings[0].fix, 'akit render');
 });
 
 test('service explains when akit and uvx are missing', async (t) => {
@@ -91,7 +97,7 @@ test('service caches briefly and bypasses the cache on fresh=1', async (t) => {
   const counter = join(dir, 'count');
   await writeFile(
     join(dir, 'akit'),
-    `#!/bin/sh\necho x >> "${counter}"\ncat <<'EOF'\n${JSON.stringify(PAYLOAD)}\nEOF\n`,
+    `#!/bin/sh\nif [ "$1" = "doctor" ]; then\nprintf '{"healthy":true,"findings":[]}\\n'\nexit 0\nfi\necho x >> "${counter}"\ncat <<'EOF'\n${JSON.stringify(PAYLOAD)}\nEOF\n`,
   );
   await chmod(join(dir, 'akit'), 0o755);
   const servicePort = String(port++);

@@ -20,22 +20,27 @@ test('scanUnmanaged finds project and global skills and agents, skipping rendere
   await put(join(root, '.claude', 'skills', 'plain.md'), '---\ndescription: Plain\n---\n');
   await put(join(renderedSkill, 'SKILL.md'), skill('rendered', 'From akit'));
   await put(join(root, '.opencode', 'agents', 'team', 'reviewer.md'), '---\ndescription: Reviews\n---\n');
+  await put(join(root, '.codex', 'skills', 'codex-one', 'SKILL.md'), skill('codex-one', 'Codex'));
   await put(join(home, '.agents', 'skills', 'global-one', 'SKILL.md'), skill('global-skill', 'Global'));
+  await put(join(home, '.copilot', 'skills', 'copilot-one', 'SKILL.md'), skill('copilot-one', 'Copilot'));
   await put(join(home, '.config', 'opencode', 'agents', 'helper.md'), '---\nname: helper\ndescription: Helps\n---\n');
 
   const items = await scanUnmanaged({ root, home, rendered: [renderedSkill] });
   assert.deepEqual(
     items.map((item) => [item.kind, item.scope, item.name]),
     [
+      ['skills', 'project', 'codex-one'],
       ['skills', 'project', 'manual-skill'],
       ['skills', 'project', 'plain'],
+      ['skills', 'global', 'copilot-one'],
       ['skills', 'global', 'global-skill'],
       ['agents', 'project', 'team/reviewer'],
       ['agents', 'global', 'helper'],
     ],
   );
-  assert.equal(items[0].description, 'Manual one');
-  assert.equal(items[0].path.endsWith('/.opencode/skills/manual/SKILL.md'), true);
+  const manual = items.find((item) => item.name === 'manual-skill');
+  assert.equal(manual.description, 'Manual one');
+  assert.equal(manual.path.endsWith('/.opencode/skills/manual/SKILL.md'), true);
   assert.equal(items.some((item) => item.name === 'rendered'), false);
 });
 

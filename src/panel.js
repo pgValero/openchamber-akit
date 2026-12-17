@@ -16,6 +16,7 @@ const KIND_STYLES = {
   agents: { icon: agentIcon, color: 'var(--oc-primary)' },
   harnesses: { icon: harnessIcon, color: 'var(--oc-success)' },
   unmanaged: { icon: akitIcon, color: 'var(--oc-muted)' },
+  doctor: { icon: ruleIcon, color: 'var(--oc-warning)' },
 };
 
 let cwd = null;
@@ -30,8 +31,42 @@ let pollAt = 0;
 let lastUpdated = 0;
 let query = '';
 let problemsOnly = false;
+let prefsLoaded = false;
+let saveTimer = null;
 const collapsedGroups = new Set();
 const expandedByCwd = new Map();
+
+function scheduleSave() {
+  if (!prefsLoaded) return;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    const expanded = {};
+    for (const [directory, set] of expandedByCwd) {
+      if (set.size) expanded[directory] = [...set];
+    }
+    host.storage.set('prefs', { expanded, collapsed: [...collapsedGroups] }).catch(() => {});
+  }, 300);
+}
+
+host.storage
+  .get('prefs')
+  .then((prefs) => {
+    if (prefs && typeof prefs === 'object') {
+      if (prefs.expanded && typeof prefs.expanded === 'object') {
+        for (const [directory, keys] of Object.entries(prefs.expanded)) {
+          if (Array.isArray(keys)) expandedByCwd.set(directory, new Set(keys.filter((key) => typeof key === 'string')));
+        }
+      }
+      if (Array.isArray(prefs.collapsed)) {
+        for (const key of prefs.collapsed) if (typeof key === 'string') collapsedGroups.add(key);
+      }
+    }
+    prefsLoaded = true;
+    render();
+  })
+  .catch(() => {
+    prefsLoaded = true;
+  });
 
 root.innerHTML = `
   <div class="akit-panel">
@@ -47,8 +82,9 @@ root.innerHTML = `
       <span class="summary"></span>
     </div>
     <div class="filters">
-      <input class="search" type="search" placeholder="Filter by name or source" aria-label="Filter kits by name or source" />
+      <input class="search" type="search" placeholder="Filter by name, source or target" aria-label="Filter kits by name, source or target" />
       <button class="toggle" type="button" data-problems aria-pressed="false" title="Show only problems and unrendered targets">Problems</button>
+      <button class="toggle glyph-toggle" type="button" data-collapse-all title="Collapse all groups" aria-label="Collapse or expand all groups">▲</button>
     </div>
     <div class="scroll"></div>
     <div class="footer" hidden></div>
@@ -62,6 +98,7 @@ const ui = {
   summary: root.querySelector('.summary'),
   search: root.querySelector('.search'),
   problems: root.querySelector('[data-problems]'),
+  collapseAll: root.querySelector('[data-collapse-all]'),
   scroll: root.querySelector('.scroll'),
   footer: root.querySelector('.footer'),
 };
@@ -96,15 +133,30 @@ function copyAction(value, message, label = 'copy', title = 'Copy') {
   return button;
 }
 
-function kv(label, value, { wrap = false, color = '', copy = null } = {}) {
+function kv(label, value, { wrap = false, color = '', copy = null, link = null } = {}) {
   const row = el('div', 'kv');
   row.append(el('span', 'kv-label', label));
-  const val = el('span', `kv-value${wrap ? ' wrap' : ''}`, value);
-  if (!wrap) val.title = value;
+  let val;
+  if (link) {
+    val = el('button', `kv-value link${wrap ? ' wrap' : ''}`, value);
+    val.type = 'button';
+    val.title = link.title || value;
+    val.addEventListener('click', () => {
+      host.openUrl(link.href).catch((e) => host.toast({ kind: 'error', message: String(e?.message ?? e) }));
+    });
+  } else {
+    val = el('span', `kv-value${wrap ? ' wrap' : ''}`, value);
+    if (!wrap) val.title = value;
+  }
   if (color) val.style.color = color;
   row.append(val);
   if (copy) row.append(copyAction(copy.value, copy.message, 'copy', copy.title));
   return row;
+}
+
+function sourceUrl(source) {
+  const raw = String(source ?? '').trim().split('#')[0].replace(/\.git$/, '');
+  return /^https?:\/\//i.test(raw) ? raw : null;
 }
 
 function shortCwd(path) {
@@ -177,7 +229,12 @@ function load(fresh = false) {
         throw new Error(`Unexpected service answer (HTTP ${result.status}).`);
       }
       if (result.status !== 200 || body.error) throw new Error(body.error || `HTTP ${result.status}`);
-      data = { analysis: body.analysis, descriptions: body.descriptions ?? {}, unmanaged: body.unmanaged ?? [] };
+      data = {
+        analysis: body.analysis,
+        descriptions: body.descriptions ?? {},
+        unmanaged: body.unmanaged ?? [],
+        doctor: body.doctor ?? { healthy: null, findings: [], error: null },
+      };
       home = body.home ?? home;
       error = null;
       lastUpdated = Date.now();
@@ -185,8 +242,7 @@ function load(fresh = false) {
     .catch((e) => {
       if (myToken !== token || myCwd !== cwd) return;
       error = String(e?.message ?? e);
-      data = null;
-      lastUpdated = 0;
+      if (!data) lastUpdated = 0;
     })
     .finally(() => {
       if (myToken !== token || myCwd !== cwd) return;
@@ -237,12 +293,55 @@ ui.problems.addEventListener('click', () => {
   render();
 });
 
-function itemMatches(item) {
+ui.collapseAll.addEventListener('click', () => {
+  const keys = visibleGroupKeys();
+  if (!keys.length) return;
+  const allCollapsed = keys.every((key) => collapsedGroups.has(key));
+  for (const key of keys) {
+    if (allCollapsed) collapsedGroups.delete(key);
+    else collapsedGroups.add(key);
+  }
+  scheduleSave();
+  render();
+});
+
+document.addEventListener('keydown', (event) => {
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  const target = event.target;
+  const typing =
+    target instanceof HTMLElement &&
+    (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable);
+  if (event.key === '/' && !typing) {
+    event.preventDefault();
+    ui.search.focus();
+    ui.search.select();
+    return;
+  }
+  if (event.key === 'Escape' && query && (!typing || target === ui.search)) {
+    query = '';
+    ui.search.value = '';
+    ui.search.blur();
+    render();
+  }
+});
+
+function itemMatches(item, a) {
   if (problemsOnly && item.status !== 'problem' && item.status !== 'missing') return false;
   if (!query) return true;
-  return [item.name, item.foundAs, item.source, item.sourceLabel].some((value) =>
-    String(value ?? '').toLowerCase().includes(query),
-  );
+  const values = [
+    item.name,
+    item.foundAs,
+    item.source,
+    item.sourceLabel,
+    item.problem,
+    item.relative,
+    item.filePath,
+    ...item.harnesses,
+  ];
+  const desc = item.filePath ? a?.descriptions?.[item.filePath] : null;
+  if (desc) values.push(desc);
+  for (const target of item.targets ?? []) values.push(target.harness, target.path, target.region);
+  return values.some((value) => String(value ?? '').toLowerCase().includes(query));
 }
 
 function unmanagedMatches(item) {
@@ -268,6 +367,7 @@ function unmanagedView(item) {
   head.addEventListener('click', () => {
     if (expanded.has(item.key)) expanded.delete(item.key);
     else expanded.add(item.key);
+    scheduleSave();
     render();
   });
   wrap.append(head);
@@ -315,6 +415,7 @@ function itemView(item, a) {
   head.addEventListener('click', () => {
     if (expanded.has(item.key)) expanded.delete(item.key);
     else expanded.add(item.key);
+    scheduleSave();
     render();
   });
   wrap.append(head);
@@ -324,9 +425,11 @@ function itemView(item, a) {
   if (open) {
     const detail = el('div', 'detail');
     if (item.foundAs && item.foundAs !== item.name) detail.append(kv('source id', item.foundAs));
+    const url = sourceUrl(item.source);
     detail.append(
       kv('source', item.source || '(unknown)', {
         copy: item.source ? { value: item.source, message: 'Source copied', title: 'Copy source' } : null,
+        link: url ? { href: url, title: `Open ${url}` } : null,
       }),
     );
     if (item.commit) {
@@ -370,6 +473,28 @@ function empty(message, hint = '') {
   return box;
 }
 
+function errorBox(message) {
+  const box = el('div', 'banner err error-box');
+  box.append(el('div', 'strong', 'akit list failed'));
+  box.append(el('div', 'hint', message.slice(0, 2000)));
+  if (/Cannot run akit list/.test(message)) {
+    box.append(copyAction(INSTALL_COMMAND, 'Command copied', 'Copy install command', `Copy ${INSTALL_COMMAND}`));
+  }
+  return box;
+}
+
+function visibleGroupKeys() {
+  const a = data?.analysis;
+  if (!a) return [];
+  const keys = [];
+  for (const group of a.kinds) {
+    if (group.items.some((item) => itemMatches(item, a))) keys.push(group.kind);
+  }
+  if ((data.unmanaged ?? []).some(unmanagedMatches)) keys.push('unmanaged');
+  if ((data.doctor?.findings ?? []).length) keys.push('doctor');
+  return keys;
+}
+
 function render() {
   const a = data?.analysis;
   const counts = a?.counts;
@@ -394,19 +519,53 @@ function render() {
     rows.push(el('div', `banner ${severe ? 'err' : 'warn'}`, parts.join(' · ')));
   }
 
+  if (a && error) rows.push(errorBox(error));
+
   if (!cwd) {
     rows.push(empty('No folder for this space.'));
   } else if (loading && !a && !error) {
     rows.push(empty('Loading akit inventory…'));
-  } else if (error) {
-    const box = el('div', 'empty');
-    box.append(el('div', 'err strong', 'akit list failed'));
-    box.append(el('div', 'hint', error.slice(0, 2000)));
-    if (/Cannot run akit list/.test(error)) {
-      box.append(copyAction(INSTALL_COMMAND, 'Command copied', 'Copy install command', `Copy ${INSTALL_COMMAND}`));
-    }
-    rows.push(box);
+  } else if (error && !a) {
+    rows.push(errorBox(error));
   } else if (a) {
+    const findings = a.doctor?.findings ?? [];
+    if (findings.length) {
+      const collapsed = !filtering && collapsedGroups.has('doctor');
+      const style = KIND_STYLES.doctor;
+      const header = el('button', 'group');
+      header.type = 'button';
+      header.setAttribute('aria-expanded', String(!collapsed));
+      header.style.setProperty('--kind', style.color);
+      header.append(icon(style.icon, style.color));
+      header.append(el('span', 'group-label', 'AKIT DOCTOR'));
+      header.append(el('span', 'group-count', String(findings.length)));
+      header.append(el('span', 'group-caret', collapsed ? '▸' : '▾'));
+      if (filtering) header.title = 'Clear the filter to collapse groups';
+      header.addEventListener('click', () => {
+        if (filtering) return;
+        if (collapsedGroups.has('doctor')) collapsedGroups.delete('doctor');
+        else collapsedGroups.add('doctor');
+        scheduleSave();
+        render();
+      });
+      rows.push(header);
+      if (!collapsed) {
+        for (const finding of findings) {
+          const row = el('div', 'finding');
+          row.append(el('span', 'bang', '!'));
+          const body = el('div', 'finding-body');
+          body.append(el('div', 'finding-what', finding.what || finding.check));
+          if (finding.fix) {
+            const fix = el('div', 'finding-fix');
+            fix.append(el('span', '', finding.fix));
+            fix.append(copyAction(finding.fix, 'Fix copied', 'copy', 'Copy fix command'));
+            body.append(fix);
+          }
+          row.append(body);
+          rows.push(row);
+        }
+      }
+    }
     for (const collision of a.collisions) {
       if (query && !`${collision.kind} ${collision.name} ${collision.wantedBy.map((w) => w.sourceLabel).join(' ')}`.toLowerCase().includes(query)) {
         continue;
@@ -434,7 +593,7 @@ function render() {
     }
     let shown = 0;
     for (const group of a.kinds) {
-      const items = group.items.filter(itemMatches);
+      const items = group.items.filter((item) => itemMatches(item, a));
       if (!items.length) continue;
       shown += items.length;
       const collapsed = !filtering && collapsedGroups.has(group.kind);
@@ -452,6 +611,7 @@ function render() {
         if (filtering) return;
         if (collapsedGroups.has(group.kind)) collapsedGroups.delete(group.kind);
         else collapsedGroups.add(group.kind);
+        scheduleSave();
         render();
       });
       rows.push(header);
@@ -478,6 +638,7 @@ function render() {
         if (filtering) return;
         if (collapsedGroups.has('unmanaged')) collapsedGroups.delete('unmanaged');
         else collapsedGroups.add('unmanaged');
+        scheduleSave();
         render();
       });
       rows.push(header);
@@ -489,6 +650,15 @@ function render() {
       rows.push(empty('No kits match the filter.'));
     }
   }
+
+  const keys = visibleGroupKeys();
+  const allCollapsed = keys.length > 0 && keys.every((key) => collapsedGroups.has(key));
+  ui.collapseAll.textContent = allCollapsed ? '▼' : '▲';
+  ui.collapseAll.title = allCollapsed ? 'Expand all groups' : 'Collapse all groups';
+  ui.collapseAll.disabled = filtering || !keys.length;
+
+  const issues = counts ? counts.problems + counts.notRendered : 0;
+  ui.problems.textContent = issues > 0 ? `Problems ${issues}` : 'Problems';
 
   ui.scroll.replaceChildren(...rows);
 
