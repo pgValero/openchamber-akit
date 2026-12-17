@@ -1,10 +1,9 @@
 // Read-only akit inventory for the active project: one `akit list --json` per refresh.
 import { execFile } from 'node:child_process';
-import { watch } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import http from 'node:http';
 import { homedir } from 'node:os';
-import { basename, dirname, isAbsolute } from 'node:path';
+import { isAbsolute } from 'node:path';
 import { createServiceHost } from '@openchamber/sdk';
 import { frontmatterDescription, normalizeList } from './model.js';
 import { scanUnmanaged } from './unmanaged.js';
@@ -19,8 +18,6 @@ if (!PORT || !TOKEN) {
 const host = createServiceHost({ env: process.env });
 const MAX_OUTPUT = 20 * 1024 * 1024;
 const CACHE_MS = 2000;
-const WATCH_DEBOUNCE_MS = 250;
-const WATCH_IDLE_MS = 10 * 60 * 1000;
 
 function run(cmd, args, { cwd, timeout }) {
   return new Promise((resolve, reject) => {
@@ -131,63 +128,7 @@ async function readDescriptions(items) {
   return out;
 }
 
-// Local-only: one watch set per project folder so several panels do not steal each other's watch.
-const watchSets = new Map();
-
-function closeWatchSet(set) {
-  for (const entry of set.entries.values()) {
-    clearTimeout(entry.timer);
-    try { entry.watcher.close(); } catch {}
-  }
-  set.entries.clear();
-}
-
-function syncWatches(cwd, root, userManifest) {
-  let set = watchSets.get(cwd);
-  if (!set) {
-    set = { entries: new Map(), lastSeen: Date.now() };
-    watchSets.set(cwd, set);
-  }
-  set.lastSeen = Date.now();
-  const targets = [];
-  if (root) targets.push([root, '.akit.yaml']);
-  if (userManifest) targets.push([dirname(userManifest), basename(userManifest)]);
-  const next = new Set();
-  for (const [dir, name] of targets) {
-    const signature = `${dir}\0${name}`;
-    next.add(signature);
-    if (set.entries.has(signature)) continue;
-    try {
-      const entry = { timer: null, watcher: null };
-      entry.watcher = watch(dir, (_event, filename) => {
-        if (filename && String(filename) !== name) return;
-        clearTimeout(entry.timer);
-        entry.timer = setTimeout(() => {
-          entry.timer = null;
-          cache.delete(cwd);
-          host.emit('akit-changed', { cwd }).catch(() => {});
-        }, WATCH_DEBOUNCE_MS);
-        entry.timer.unref?.();
-      });
-      entry.watcher.on('error', () => {
-        clearTimeout(entry.timer);
-        try { entry.watcher.close(); } catch {}
-        set.entries.delete(signature);
-      });
-      entry.watcher.unref?.();
-      set.entries.set(signature, entry);
-    } catch {}
-  }
-  for (const [signature, entry] of set.entries) {
-    if (!next.has(signature)) {
-      clearTimeout(entry.timer);
-      try { entry.watcher.close(); } catch {}
-      set.entries.delete(signature);
-    }
-  }
-}
-
-// Short cache and in-flight sharing so polls and watch events do not run akit twice.
+// Short cache and in-flight sharing so repeated requests do not run akit twice.
 const cache = new Map();
 const pending = new Map();
 
@@ -197,16 +138,6 @@ function serialized(task) {
   const next = akitChain.then(task, task);
   akitChain = next.catch(() => {});
   return next;
-}
-
-function pruneWatches() {
-  const cutoff = Date.now() - WATCH_IDLE_MS;
-  for (const [cwd, set] of watchSets) {
-    if (set.lastSeen < cutoff) {
-      closeWatchSet(set);
-      watchSets.delete(cwd);
-    }
-  }
 }
 
 async function collect(cwd) {
@@ -224,7 +155,6 @@ async function collect(cwd) {
   const descriptions = await readDescriptions(analysis.items);
   const rendered = analysis.items.flatMap((item) => item.targets.map((target) => target.path));
   const unmanaged = await scanUnmanaged({ root, home: homedir(), rendered });
-  syncWatches(cwd, root, payload.manifests?.user ?? null);
   return { cwd, home: homedir(), analysis, descriptions, unmanaged, doctor };
 }
 
@@ -232,7 +162,6 @@ async function inventory(cwd, fresh) {
   if (!cwd || !isAbsolute(cwd)) throw new Error('Missing or invalid folder.');
   const info = await stat(cwd).catch(() => null);
   if (!info?.isDirectory()) throw new Error(`Folder not found: ${cwd}`);
-  pruneWatches();
   if (!fresh) {
     const cached = cache.get(cwd);
     if (cached && Date.now() - cached.at < CACHE_MS) return cached.body;

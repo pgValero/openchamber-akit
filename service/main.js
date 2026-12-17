@@ -1,10 +1,9 @@
 // src/service.js
 import { execFile } from "node:child_process";
-import { watch } from "node:fs";
 import { readFile as readFile2, stat } from "node:fs/promises";
 import http from "node:http";
 import { homedir } from "node:os";
-import { basename as basename2, dirname, isAbsolute } from "node:path";
+import { isAbsolute } from "node:path";
 
 // node_modules/@openchamber/sdk/dist/scrollbar-style.js
 var GUEST_SCROLLING_ATTRIBUTE = "data-oc-scrolling";
@@ -479,8 +478,6 @@ if (!PORT || !TOKEN) {
 var host = createServiceHost({ env: process.env });
 var MAX_OUTPUT = 20 * 1024 * 1024;
 var CACHE_MS = 2e3;
-var WATCH_DEBOUNCE_MS = 250;
-var WATCH_IDLE_MS = 10 * 60 * 1e3;
 function run(cmd, args, { cwd, timeout }) {
   return new Promise((resolve2, reject) => {
     execFile(cmd, args, { cwd, timeout, maxBuffer: MAX_OUTPUT, encoding: "utf8" }, (error, stdout, stderr) => {
@@ -590,69 +587,6 @@ async function readDescriptions(items) {
   );
   return out;
 }
-var watchSets = /* @__PURE__ */ new Map();
-function closeWatchSet(set) {
-  for (const entry of set.entries.values()) {
-    clearTimeout(entry.timer);
-    try {
-      entry.watcher.close();
-    } catch {
-    }
-  }
-  set.entries.clear();
-}
-function syncWatches(cwd, root, userManifest) {
-  let set = watchSets.get(cwd);
-  if (!set) {
-    set = { entries: /* @__PURE__ */ new Map(), lastSeen: Date.now() };
-    watchSets.set(cwd, set);
-  }
-  set.lastSeen = Date.now();
-  const targets = [];
-  if (root) targets.push([root, ".akit.yaml"]);
-  if (userManifest) targets.push([dirname(userManifest), basename2(userManifest)]);
-  const next = /* @__PURE__ */ new Set();
-  for (const [dir, name] of targets) {
-    const signature = `${dir}\0${name}`;
-    next.add(signature);
-    if (set.entries.has(signature)) continue;
-    try {
-      const entry = { timer: null, watcher: null };
-      entry.watcher = watch(dir, (_event, filename) => {
-        if (filename && String(filename) !== name) return;
-        clearTimeout(entry.timer);
-        entry.timer = setTimeout(() => {
-          entry.timer = null;
-          cache.delete(cwd);
-          host.emit("akit-changed", { cwd }).catch(() => {
-          });
-        }, WATCH_DEBOUNCE_MS);
-        entry.timer.unref?.();
-      });
-      entry.watcher.on("error", () => {
-        clearTimeout(entry.timer);
-        try {
-          entry.watcher.close();
-        } catch {
-        }
-        set.entries.delete(signature);
-      });
-      entry.watcher.unref?.();
-      set.entries.set(signature, entry);
-    } catch {
-    }
-  }
-  for (const [signature, entry] of set.entries) {
-    if (!next.has(signature)) {
-      clearTimeout(entry.timer);
-      try {
-        entry.watcher.close();
-      } catch {
-      }
-      set.entries.delete(signature);
-    }
-  }
-}
 var cache = /* @__PURE__ */ new Map();
 var pending = /* @__PURE__ */ new Map();
 var akitChain = Promise.resolve();
@@ -661,15 +595,6 @@ function serialized(task) {
   akitChain = next.catch(() => {
   });
   return next;
-}
-function pruneWatches() {
-  const cutoff = Date.now() - WATCH_IDLE_MS;
-  for (const [cwd, set] of watchSets) {
-    if (set.lastSeen < cutoff) {
-      closeWatchSet(set);
-      watchSets.delete(cwd);
-    }
-  }
 }
 async function collect(cwd) {
   const [root, akit] = await Promise.all([
@@ -686,14 +611,12 @@ async function collect(cwd) {
   const descriptions = await readDescriptions(analysis.items);
   const rendered = analysis.items.flatMap((item) => item.targets.map((target) => target.path));
   const unmanaged = await scanUnmanaged({ root, home: homedir(), rendered });
-  syncWatches(cwd, root, payload.manifests?.user ?? null);
   return { cwd, home: homedir(), analysis, descriptions, unmanaged, doctor };
 }
 async function inventory(cwd, fresh) {
   if (!cwd || !isAbsolute(cwd)) throw new Error("Missing or invalid folder.");
   const info = await stat(cwd).catch(() => null);
   if (!info?.isDirectory()) throw new Error(`Folder not found: ${cwd}`);
-  pruneWatches();
   if (!fresh) {
     const cached = cache.get(cwd);
     if (cached && Date.now() - cached.at < CACHE_MS) return cached.body;

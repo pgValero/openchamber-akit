@@ -8,7 +8,6 @@ import akitIcon from '../icon.svg';
 
 const host = connectHost();
 const root = document.querySelector('#root');
-const POLL_MS = 15000;
 const INSTALL_COMMAND = 'uv tool install federated-agent-kits';
 const KIND_STYLES = {
   skills: { icon: skillIcon, color: 'var(--oc-info)' },
@@ -27,7 +26,6 @@ let loading = false;
 let queued = false;
 let queuedFresh = false;
 let token = 0;
-let pollAt = 0;
 let lastUpdated = 0;
 let query = '';
 let problemsOnly = false;
@@ -230,7 +228,6 @@ function load(fresh = false) {
   ui.refresh.classList.add('busy');
   const myCwd = cwd;
   const myToken = ++token;
-  pollAt = Date.now() + POLL_MS;
   render();
   host
     .serviceRequest({
@@ -287,7 +284,6 @@ function setCwd(next) {
   loading = false;
   queued = false;
   queuedFresh = false;
-  pollAt = 0;
   lastUpdated = 0;
   query = '';
   problemsOnly = false;
@@ -295,7 +291,7 @@ function setCwd(next) {
   syncFilterControls();
   updateBadge();
   render();
-  if (cwd) load();
+  if (cwd) load(true);
 }
 
 ui.refresh.addEventListener('click', () => load(true));
@@ -811,7 +807,6 @@ host.onServiceEvent((event) => {
   if (event.topic === 'akit-changed') {
     const target = event.data?.cwd;
     if (target !== null && target !== undefined && target !== cwd) return;
-    pollAt = 0;
     load(true);
     return;
   }
@@ -835,15 +830,6 @@ host.onServiceEvent((event) => {
   }
 });
 
-setInterval(() => {
-  updateAge();
-  if (document.visibilityState === 'hidden' || loading || !cwd) return;
-  if (Date.now() >= pollAt) load();
-}, 1000);
-
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState !== 'visible' || loading || !cwd) return;
-  if (Date.now() >= pollAt) load();
-});
+setInterval(updateAge, 1000);
 
 render();

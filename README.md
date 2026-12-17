@@ -7,7 +7,7 @@ It reads `akit list --json` in the active project's folder and never changes any
 ## Contents
 
 - `panel/` — extension panel (`index.html` + built `main.js`).
-- `service/main.js` — local service that runs `akit`, reads frontmatter and watches manifests.
+- `service/main.js` — local service that runs `akit`, reads frontmatter and scans unmanaged folders.
 - `src/model.js` — pure transform for `akit list --json` and frontmatter parser.
 - `assets/`, `icon.svg` — icons.
 
@@ -35,7 +35,7 @@ npm run build
 
 - Content follows OpenChamber's active project.
 - **Update project** / **Update global** run `akit update` for that scope in the background (needs network; disabled without a manifest for that scope). They show a spinner and a toast with the result, then reload the inventory; any manifest or rendered-file changes are left for you to review/commit.
-- `↻` refreshes manually and shows the last update time. It also refreshes when the project changes, when the project `.akit.yaml` or global `manifest.yaml` changes (local watch, instantly), and on a 15 s poll while the window is visible.
+- `↻` refreshes manually and shows the last update time. The panel only reloads when opened, when the project changes, when `↻` is clicked, and after the Update buttons finish; there is no periodic polling or file watch.
 - The `N project` / `N global` chips toggle scope filtering (both on shows everything). Filter kits by name, source, description or target, or toggle **Problems** (with its count) to show only problems and unrendered targets. Click a group header (`SKILLS`, `RULES`, `AGENTS`) to collapse it, or the `▲`/`▼` button to collapse/expand all groups. `/` focuses the search and `Esc` clears it.
 - Click an entry to expand it: frontmatter description, source id, source (https sources open in the browser), commit (and PR), part of the source, and each target (harness, path and whether it is rendered). Use the `copy` buttons or click a target path to copy it.
 - The `NOT IN AKIT` section lists skills and agents found in OpenCode-compatible folders (project and global `.opencode/`, `.claude/`, `.agents/`, `.codex/`, `.cursor/`, project `.github/`, global `.copilot/` skills, and `.opencode/agents/`) that no akit subscription renders there. They are expandable like akit entries.
@@ -46,9 +46,8 @@ npm run build
 
 ## Limitations
 
-- The service runs next to the OpenChamber server. Remote spaces have no local watch: the poll and refresh button remain, and `akit` must be installed (or `uvx` available) on that machine.
-- Watch sets are kept per project while its panel is used and dropped after 10 minutes without requests.
-- Changes to rendered files (`.agents/skills/`, `.akit/`) do not trigger the instant watch; the poll or manual refresh picks them up.
+- The service runs next to the OpenChamber server; `akit` must be installed (or `uvx` available) on that machine.
+- Changes made outside the panel (for example running `akit add` in a terminal) show up after clicking `↻` or reopening the panel.
 - The panel follows OpenChamber's active project, not a focused terminal.
 - `NOT IN AKIT` only scans the folders listed above; skills or agents provided dynamically by plugins or other harnesses are not shown.
 - `AKIT DOCTOR` needs an `akit` version that supports `doctor --json`; with an older version the section simply stays hidden.
