@@ -1,0 +1,201 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>akit</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: var(--oc-bg, transparent); }
+      #root { height: 100%; }
+      * { box-sizing: border-box; }
+      button { font: inherit; color: inherit; }
+
+      .akit-panel {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        min-height: 0;
+        overflow: hidden;
+        background: var(--oc-bg, transparent);
+        color: var(--oc-fg, inherit);
+        font-size: 13px;
+      }
+      .head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 32px;
+        flex: none;
+        padding: 0 14px;
+        font-size: 12.5px;
+      }
+      .title { font-weight: 500; }
+      .count {
+        padding: 1px 5px;
+        border: 1px solid var(--oc-border);
+        border-radius: 4px;
+        font-size: 10px;
+        color: var(--oc-muted);
+      }
+      .spacer { flex: 1; }
+      .icon-btn {
+        width: 24px;
+        height: 24px;
+        flex: none;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--oc-muted);
+        cursor: pointer;
+      }
+      .icon-btn:hover { background: var(--oc-hover); color: var(--oc-fg); }
+      .icon-btn:focus-visible, .item-head:focus-visible { outline: 2px solid var(--oc-focus); outline-offset: -2px; }
+
+      .loc {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex: none;
+        padding: 0 14px 8px;
+        font-size: 11.5px;
+        color: var(--oc-subtle);
+      }
+      .cwd { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .summary { flex: none; }
+
+      .scroll {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        padding: 6px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .footer {
+        flex: none;
+        max-height: 40%;
+        overflow-y: auto;
+        border-top: 1px solid var(--oc-border);
+        padding: 8px 6px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .footer[hidden] { display: none; }
+
+      .icon { display: inline-flex; flex: none; }
+      .icon svg { width: 13px; height: 13px; display: block; }
+
+      .banner {
+        margin: 0 4px 4px;
+        padding: 6px 9px;
+        border-radius: 7px;
+        font-size: 11.5px;
+        white-space: normal;
+      }
+      .banner.err { color: var(--oc-error-text); background: color-mix(in srgb, var(--oc-error) 12%, transparent); }
+      .banner.warn { color: var(--oc-warning-text); background: color-mix(in srgb, var(--oc-warning) 12%, transparent); }
+
+      .empty { display: flex; flex-direction: column; gap: 4px; padding: 12px; color: var(--oc-muted); white-space: normal; }
+      .empty .hint { font-size: 11.5px; color: var(--oc-subtle); white-space: pre-wrap; overflow-wrap: anywhere; }
+      .strong { font-weight: 500; }
+
+      .collision {
+        display: flex;
+        align-items: flex-start;
+        gap: 6px;
+        padding: 4px 8px;
+        font-size: 11.5px;
+        color: var(--oc-error-text);
+        white-space: normal;
+      }
+      .bang { width: 10px; flex: none; }
+
+      .group {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin: 8px 2px 2px;
+        padding: 4px 8px;
+        border-radius: 6px;
+        background: color-mix(in srgb, var(--kind) 12%, transparent);
+        color: var(--kind);
+        font-size: 10.5px;
+        font-weight: 600;
+      }
+      .group-count { font-weight: 400; }
+
+      .item { margin-bottom: 2px; border-radius: 7px; }
+      .item.open { background: var(--oc-elevated); }
+      .item-head {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+        min-height: 30px;
+        padding: 4px 8px;
+        border: 0;
+        border-radius: 7px;
+        background: transparent;
+        text-align: left;
+        cursor: pointer;
+      }
+      .item-head:hover { background: var(--oc-hover); }
+      .caret { width: 10px; flex: none; font-size: 10px; color: var(--oc-subtle); }
+      .item-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--oc-fg); }
+      .item.open .item-name { font-weight: 500; }
+      .scope {
+        flex: none;
+        padding: 1px 5px;
+        border: 1px solid var(--oc-border);
+        border-radius: 4px;
+        font-size: 9.5px;
+        color: var(--oc-muted);
+      }
+      .scope.project { color: var(--oc-primary-text, var(--oc-primary)); }
+
+      .state { flex: none; font-size: 11px; }
+      .state.ok { color: var(--oc-success-text); }
+      .state.warn { color: var(--oc-warning-text); }
+      .state.err { color: var(--oc-error-text); }
+      .state.dim { color: var(--oc-subtle); }
+
+      .desc { padding: 0 10px 6px 43px; font-size: 11.5px; color: var(--oc-subtle); white-space: normal; }
+      .detail { display: flex; flex-direction: column; gap: 3px; padding: 0 10px 8px 43px; }
+      .kv { display: flex; align-items: flex-start; gap: 6px; font-size: 11.5px; }
+      .kv-label { width: 48px; flex: none; color: var(--oc-subtle); }
+      .kv-value { flex: 1; min-width: 0; color: var(--oc-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .kv-value.wrap { white-space: normal; overflow-wrap: anywhere; }
+      .target { display: flex; align-items: center; gap: 5px; }
+      .target-harness { flex: none; color: var(--oc-muted); }
+      .target-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--oc-fg); }
+      .target-state { flex: none; font-size: 10.5px; }
+      .target-state.ok { color: var(--oc-success-text); }
+      .target-state.warn { color: var(--oc-warning-text); }
+      .note { padding-left: 54px; font-size: 11.5px; color: var(--oc-subtle); }
+      .problem { margin-top: 3px; font-size: 11.5px; color: var(--oc-error-text); white-space: normal; }
+
+      .harness { display: flex; align-items: center; gap: 6px; padding: 3px 8px; font-size: 11.5px; }
+      .harness-name { flex: none; color: var(--oc-fg); }
+      .harness-notes {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 11px;
+        color: var(--oc-subtle);
+      }
+      .harness-notes.err { color: var(--oc-error-text); }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script src="main.js"></script>
+  </body>
+</html>

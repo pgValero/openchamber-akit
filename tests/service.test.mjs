@@ -1,0 +1,99 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { chmod, mkdtemp, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+const SERVICE = resolve('service/main.js');
+const TOKEN = 'test-token';
+
+const PAYLOAD = {
+  manifests: { user: null, project: '/repo/.akit.yaml' },
+  subscriptions: [
+    {
+      kind: 'rules',
+      name: 'style',
+      source: 'https://github.com/acme/kits',
+      scope: 'project',
+      resolved_to: '/cache/kits',
+      problem: null,
+      parts: [{ name: 'style', found_as: 'style', relative: 'rules/style.md', targets: [] }],
+    },
+  ],
+};
+
+async function startService(env) {
+  const child = spawn(process.execPath, [SERVICE], { env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  let stderr = '';
+  child.stderr.on('data', (chunk) => (stderr += chunk));
+  for (let i = 0; i < 100; i++) {
+    if (child.exitCode !== null) throw new Error(`service exited: ${stderr}`);
+    try {
+      const res = await fetch(`http://127.0.0.1:${env.OPENCHAMBER_SERVICE_PORT}/health`, {
+        headers: { Authorization: `Bearer ${env.OPENCHAMBER_SERVICE_TOKEN}` },
+      });
+      if (res.ok) return child;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 30));
+  }
+  child.kill();
+  throw new Error('service did not start');
+}
+
+let port = 45900 + Math.floor(Math.random() * 500);
+
+test('service runs akit, normalizes and returns descriptions', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'akit-bin-'));
+  const cwd = await mkdtemp(join(tmpdir(), 'akit-cwd-'));
+  await writeFile(join(dir, 'akit'), `#!/bin/sh\ncat <<'EOF'\n${JSON.stringify(PAYLOAD)}\nEOF\n`);
+  await chmod(join(dir, 'akit'), 0o755);
+  const servicePort = String(port++);
+  const child = await startService({
+    PATH: `${dir}:${process.env.PATH}`,
+    OPENCHAMBER_SERVICE_PORT: servicePort,
+    OPENCHAMBER_SERVICE_TOKEN: TOKEN,
+  });
+  t.after(() => child.kill());
+  const res = await fetch(`http://127.0.0.1:${servicePort}/inventory?cwd=${encodeURIComponent(cwd)}`, {
+    headers: { Authorization: `Bearer ${TOKEN}` },
+  });
+  const body = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.analysis.items.length, 1);
+  assert.equal(body.analysis.items[0].scope, 'project');
+  assert.equal(body.analysis.items[0].status, 'none');
+  assert.equal(body.descriptions['/cache/kits/rules/style.md'], null);
+  assert.equal(body.home.length > 0, true);
+});
+
+test('service explains when akit and uvx are missing', async (t) => {
+  const cwd = await mkdtemp(join(tmpdir(), 'akit-cwd-'));
+  const empty = await mkdtemp(join(tmpdir(), 'akit-empty-'));
+  const servicePort = String(port++);
+  const child = await startService({
+    PATH: empty,
+    OPENCHAMBER_SERVICE_PORT: servicePort,
+    OPENCHAMBER_SERVICE_TOKEN: TOKEN,
+  });
+  t.after(() => child.kill());
+  const res = await fetch(`http://127.0.0.1:${servicePort}/inventory?cwd=${encodeURIComponent(cwd)}`, {
+    headers: { Authorization: `Bearer ${TOKEN}` },
+  });
+  const body = await res.json();
+  assert.equal(res.status, 500);
+  assert.match(body.error, /Cannot run akit list/);
+});
+
+test('service rejects bad folder and unauthorized calls', async (t) => {
+  const servicePort = String(port++);
+  const child = await startService({ OPENCHAMBER_SERVICE_PORT: servicePort, OPENCHAMBER_SERVICE_TOKEN: TOKEN });
+  t.after(() => child.kill());
+  const bad = await fetch(`http://127.0.0.1:${servicePort}/inventory?cwd=relative`, {
+    headers: { Authorization: `Bearer ${TOKEN}` },
+  });
+  assert.equal(bad.status, 500);
+  assert.match((await bad.json()).error, /Missing or invalid folder/);
+  const unauth = await fetch(`http://127.0.0.1:${servicePort}/health`);
+  assert.equal(unauth.status, 401);
+});
