@@ -17,6 +17,9 @@ if (!PORT || !TOKEN) {
 
 const host = createServiceHost({ env: process.env });
 const MAX_OUTPUT = 20 * 1024 * 1024;
+const CACHE_MS = 2000;
+const WATCH_DEBOUNCE_MS = 250;
+const WATCH_IDLE_MS = 10 * 60 * 1000;
 
 function run(cmd, args, { cwd, timeout }) {
   return new Promise((resolve, reject) => {
@@ -83,10 +86,24 @@ async function readDescriptions(items) {
   return out;
 }
 
-// Local-only: watch .akit.yaml at the worktree root and the user manifest.
-const watches = new Map();
+// Local-only: one watch set per project folder so several panels do not steal each other's watch.
+const watchSets = new Map();
+
+function closeWatchSet(set) {
+  for (const entry of set.entries.values()) {
+    clearTimeout(entry.timer);
+    try { entry.watcher.close(); } catch {}
+  }
+  set.entries.clear();
+}
 
 function syncWatches(cwd, root, userManifest) {
+  let set = watchSets.get(cwd);
+  if (!set) {
+    set = { entries: new Map(), lastSeen: Date.now() };
+    watchSets.set(cwd, set);
+  }
+  set.lastSeen = Date.now();
   const targets = [];
   if (root) targets.push([root, '.akit.yaml']);
   if (userManifest) targets.push([dirname(userManifest), basename(userManifest)]);
@@ -94,41 +111,80 @@ function syncWatches(cwd, root, userManifest) {
   for (const [dir, name] of targets) {
     const signature = `${dir}\0${name}`;
     next.add(signature);
-    if (watches.has(signature)) continue;
+    if (set.entries.has(signature)) continue;
     try {
-      const watcher = watch(dir, (_event, filename) => {
+      const entry = { timer: null, watcher: null };
+      entry.watcher = watch(dir, (_event, filename) => {
         if (filename && String(filename) !== name) return;
-        const entry = watches.get(signature);
-        if (entry) host.emit('akit-changed', { cwd: entry.cwd }).catch(() => {});
+        clearTimeout(entry.timer);
+        entry.timer = setTimeout(() => {
+          entry.timer = null;
+          cache.delete(cwd);
+          host.emit('akit-changed', { cwd }).catch(() => {});
+        }, WATCH_DEBOUNCE_MS);
+        entry.timer.unref?.();
       });
-      watcher.on('error', () => {
-        try { watcher.close(); } catch {}
-        watches.delete(signature);
+      entry.watcher.on('error', () => {
+        clearTimeout(entry.timer);
+        try { entry.watcher.close(); } catch {}
+        set.entries.delete(signature);
       });
-      watcher.unref?.();
-      watches.set(signature, { watcher, cwd });
+      entry.watcher.unref?.();
+      set.entries.set(signature, entry);
     } catch {}
   }
-  for (const [signature, entry] of watches) {
+  for (const [signature, entry] of set.entries) {
     if (!next.has(signature)) {
+      clearTimeout(entry.timer);
       try { entry.watcher.close(); } catch {}
-      watches.delete(signature);
-    } else {
-      entry.cwd = cwd;
+      set.entries.delete(signature);
     }
   }
 }
 
-async function inventory(cwd) {
-  if (!cwd || !isAbsolute(cwd)) throw new Error('Missing or invalid folder.');
-  const info = await stat(cwd).catch(() => null);
-  if (!info?.isDirectory()) throw new Error(`Folder not found: ${cwd}`);
+// Short cache and in-flight sharing so polls and watch events do not run akit twice.
+const cache = new Map();
+const pending = new Map();
+
+function pruneWatches() {
+  const cutoff = Date.now() - WATCH_IDLE_MS;
+  for (const [cwd, set] of watchSets) {
+    if (set.lastSeen < cutoff) {
+      closeWatchSet(set);
+      watchSets.delete(cwd);
+    }
+  }
+}
+
+async function collect(cwd) {
   const [stdout, root] = await Promise.all([akitJson(cwd), worktreeRoot(cwd)]);
   const payload = JSON.parse(stdout);
   const analysis = normalizeList(payload);
   const descriptions = await readDescriptions(analysis.items);
   syncWatches(cwd, root, payload.manifests?.user ?? null);
   return { cwd, home: homedir(), analysis, descriptions };
+}
+
+async function inventory(cwd, fresh) {
+  if (!cwd || !isAbsolute(cwd)) throw new Error('Missing or invalid folder.');
+  const info = await stat(cwd).catch(() => null);
+  if (!info?.isDirectory()) throw new Error(`Folder not found: ${cwd}`);
+  pruneWatches();
+  if (!fresh) {
+    const cached = cache.get(cwd);
+    if (cached && Date.now() - cached.at < CACHE_MS) return cached.body;
+  }
+  let request = pending.get(cwd);
+  if (!request) {
+    request = collect(cwd)
+      .then((body) => {
+        cache.set(cwd, { at: Date.now(), body });
+        return body;
+      })
+      .finally(() => pending.delete(cwd));
+    pending.set(cwd, request);
+  }
+  return request;
 }
 
 const json = (res, status, body) => {
@@ -147,7 +203,8 @@ const server = http.createServer((req, res) => {
     return;
   }
   if (url.pathname === '/inventory' && req.method === 'GET') {
-    inventory(url.searchParams.get('cwd') ?? '').then(
+    const fresh = url.searchParams.get('fresh') === '1';
+    inventory(url.searchParams.get('cwd') ?? '', fresh).then(
       (body) => json(res, 200, body),
       (e) => json(res, 500, { error: String(e?.message ?? e) }),
     );

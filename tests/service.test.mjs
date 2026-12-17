@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { chmod, mkdtemp, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -83,6 +83,35 @@ test('service explains when akit and uvx are missing', async (t) => {
   const body = await res.json();
   assert.equal(res.status, 500);
   assert.match(body.error, /Cannot run akit list/);
+});
+
+test('service caches briefly and bypasses the cache on fresh=1', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'akit-bin-'));
+  const cwd = await mkdtemp(join(tmpdir(), 'akit-cwd-'));
+  const counter = join(dir, 'count');
+  await writeFile(
+    join(dir, 'akit'),
+    `#!/bin/sh\necho x >> "${counter}"\ncat <<'EOF'\n${JSON.stringify(PAYLOAD)}\nEOF\n`,
+  );
+  await chmod(join(dir, 'akit'), 0o755);
+  const servicePort = String(port++);
+  const child = await startService({
+    PATH: `${dir}:${process.env.PATH}`,
+    OPENCHAMBER_SERVICE_PORT: servicePort,
+    OPENCHAMBER_SERVICE_TOKEN: TOKEN,
+  });
+  t.after(() => child.kill());
+  const get = (fresh) =>
+    fetch(`http://127.0.0.1:${servicePort}/inventory?cwd=${encodeURIComponent(cwd)}${fresh ? '&fresh=1' : ''}`, {
+      headers: { Authorization: `Bearer ${TOKEN}` },
+    }).then((r) => r.json());
+  await get(false);
+  await get(false);
+  let calls = (await readFile(counter, 'utf8')).trim().split('\n').length;
+  assert.equal(calls, 1);
+  await get(true);
+  calls = (await readFile(counter, 'utf8')).trim().split('\n').length;
+  assert.equal(calls, 2);
 });
 
 test('service rejects bad folder and unauthorized calls', async (t) => {

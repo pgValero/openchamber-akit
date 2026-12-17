@@ -10,7 +10,7 @@
     "name": "akit",
     "icon": "icon.svg",
     "contributes": {
-      "panel": { "entry": "panel/index.html" },
+      "panel": { "entry": "panel/index.html", "mobile": true },
       "page": true,
       "service": {
         "entry": "service/main.js",

@@ -34,13 +34,16 @@ npm run build
 ## Usage
 
 - Content follows OpenChamber's active project.
-- `↻` refreshes manually. It also refreshes when the project changes, when the project `.akit.yaml` or global `manifest.yaml` changes (local watch, instantly), and on a 15 s poll while the window is visible.
-- Click an entry to expand it: frontmatter description, source id, source, commit (and PR), part of the source, and each target (harness, path and whether it is rendered).
+- `↻` refreshes manually and shows the last update time. It also refreshes when the project changes, when the project `.akit.yaml` or global `manifest.yaml` changes (local watch, instantly), and on a 15 s poll while the window is visible.
+- Filter kits by name or source, or toggle **Problems** to show only problems and unrendered targets. Click a group header (`SKILLS`, `RULES`, `AGENTS`) to collapse it.
+- Click an entry to expand it: frontmatter description, source id, source, commit (and PR), part of the source, and each target (harness, path and whether it is rendered). Use the `copy` buttons or click a target path to copy it.
 - Top notices summarize problems, unrendered targets and collisions; the `HARNESSES` section lists harnesses detected or selected by manifests.
+- On mobile, the panel is available as a workspace tab and the full-screen page under More.
 
 ## Limitations
 
 - The service runs next to the OpenChamber server. Remote spaces have no local watch: the poll and refresh button remain, and `akit` must be installed (or `uvx` available) on that machine.
+- Watch sets are kept per project while its panel is used and dropped after 10 minutes without requests.
 - Changes to rendered files (`.agents/skills/`, `.akit/`) do not trigger the instant watch; the poll or manual refresh picks them up.
 - The panel follows OpenChamber's active project, not a focused terminal.
 

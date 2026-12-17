@@ -8,6 +8,7 @@ import harnessIcon from '../assets/harness.svg';
 const host = connectHost();
 const root = document.querySelector('#root');
 const POLL_MS = 15000;
+const INSTALL_COMMAND = 'uv tool install federated-agent-kits';
 const KIND_STYLES = {
   skills: { icon: skillIcon, color: 'var(--oc-info)' },
   rules: { icon: ruleIcon, color: 'var(--oc-warning)' },
@@ -21,9 +22,14 @@ let data = null;
 let error = null;
 let loading = false;
 let queued = false;
+let queuedFresh = false;
 let token = 0;
 let pollAt = 0;
-const expanded = new Set();
+let lastUpdated = 0;
+let query = '';
+let problemsOnly = false;
+const collapsedGroups = new Set();
+const expandedByCwd = new Map();
 
 root.innerHTML = `
   <div class="akit-panel">
@@ -31,11 +37,16 @@ root.innerHTML = `
       <span class="title">akit</span>
       <span class="count" hidden></span>
       <span class="spacer"></span>
-      <button class="icon-btn" type="button" data-refresh title="Refresh" aria-label="Refresh">↻</button>
+      <span class="updated"></span>
+      <button class="icon-btn" type="button" data-refresh title="Refresh" aria-label="Refresh"><span class="glyph">↻</span></button>
     </div>
     <div class="loc">
       <span class="cwd"></span>
       <span class="summary"></span>
+    </div>
+    <div class="filters">
+      <input class="search" type="search" placeholder="Filter by name or source" aria-label="Filter kits by name or source" />
+      <button class="toggle" type="button" data-problems aria-pressed="false" title="Show only problems and unrendered targets">Problems</button>
     </div>
     <div class="scroll"></div>
     <div class="footer" hidden></div>
@@ -43,9 +54,12 @@ root.innerHTML = `
 
 const ui = {
   count: root.querySelector('.count'),
+  updated: root.querySelector('.updated'),
   refresh: root.querySelector('[data-refresh]'),
   cwd: root.querySelector('.cwd'),
   summary: root.querySelector('.summary'),
+  search: root.querySelector('.search'),
+  problems: root.querySelector('[data-problems]'),
   scroll: root.querySelector('.scroll'),
   footer: root.querySelector('.footer'),
 };
@@ -64,13 +78,30 @@ function icon(svg, color) {
   return span;
 }
 
-function kv(label, value, { wrap = false, color = '' } = {}) {
+function copyText(text, message) {
+  host
+    .writeClipboard(String(text))
+    .then(() => host.toast({ kind: 'success', message }))
+    .catch((e) => host.toast({ kind: 'error', message: String(e?.message ?? e) }));
+}
+
+function copyAction(value, message, label = 'copy', title = 'Copy') {
+  const button = el('button', 'copy', label);
+  button.type = 'button';
+  button.title = title;
+  button.setAttribute('aria-label', title);
+  button.addEventListener('click', () => copyText(value, message));
+  return button;
+}
+
+function kv(label, value, { wrap = false, color = '', copy = null } = {}) {
   const row = el('div', 'kv');
   row.append(el('span', 'kv-label', label));
   const val = el('span', `kv-value${wrap ? ' wrap' : ''}`, value);
   if (!wrap) val.title = value;
   if (color) val.style.color = color;
   row.append(val);
+  if (copy) row.append(copyAction(copy.value, copy.message, 'copy', copy.title));
   return row;
 }
 
@@ -82,25 +113,59 @@ function shortCwd(path) {
   return path;
 }
 
-function updateBadge() {
-  const c = data?.analysis?.counts;
-  const severe = c ? c.problems + c.collisions : 0;
-  host.setBadge(severe > 0 ? severe : null).catch(() => {});
+function expandedSet() {
+  const key = cwd ?? '';
+  let set = expandedByCwd.get(key);
+  if (!set) {
+    set = new Set();
+    expandedByCwd.set(key, set);
+  }
+  return set;
 }
 
-function load() {
+function updateBadge() {
+  const c = data?.analysis?.counts;
+  const count = c ? c.problems + c.collisions + c.notRendered : 0;
+  host.setBadge(count > 0 ? count : null).catch(() => {});
+}
+
+function updateAge() {
+  ui.updated.textContent = data && lastUpdated ? formatAge() : '';
+  ui.updated.title = lastUpdated ? new Date(lastUpdated).toLocaleTimeString() : '';
+}
+
+function formatAge() {
+  const seconds = Math.max(0, Math.floor((Date.now() - lastUpdated) / 1000));
+  if (seconds < 2) return 'updated just now';
+  if (seconds < 60) return `updated ${seconds}s ago`;
+  const minutes = Math.floor(seconds / 60);
+  return `updated ${minutes}m ago`;
+}
+
+function syncFilterControls() {
+  ui.search.value = query;
+  ui.problems.setAttribute('aria-pressed', String(problemsOnly));
+}
+
+function load(fresh = false) {
   if (!cwd) return;
   if (loading) {
     queued = true;
+    queuedFresh = queuedFresh || fresh;
     return;
   }
   loading = true;
+  ui.refresh.classList.add('busy');
   const myCwd = cwd;
   const myToken = ++token;
   pollAt = Date.now() + POLL_MS;
   render();
   host
-    .serviceRequest({ method: 'GET', path: '/inventory', query: { cwd: myCwd } })
+    .serviceRequest({
+      method: 'GET',
+      path: '/inventory',
+      query: fresh ? { cwd: myCwd, fresh: '1' } : { cwd: myCwd },
+    })
     .then((result) => {
       if (myToken !== token || myCwd !== cwd) return;
       let body;
@@ -113,20 +178,25 @@ function load() {
       data = { analysis: body.analysis, descriptions: body.descriptions ?? {} };
       home = body.home ?? home;
       error = null;
+      lastUpdated = Date.now();
     })
     .catch((e) => {
       if (myToken !== token || myCwd !== cwd) return;
       error = String(e?.message ?? e);
       data = null;
+      lastUpdated = 0;
     })
     .finally(() => {
       if (myToken !== token || myCwd !== cwd) return;
       loading = false;
+      ui.refresh.classList.remove('busy');
       updateBadge();
       render();
       if (queued) {
+        const nextFresh = queuedFresh;
         queued = false;
-        load();
+        queuedFresh = false;
+        load(nextFresh);
       }
     });
 }
@@ -136,20 +206,45 @@ function setCwd(next) {
   if (next === cwd) return;
   cwd = next;
   token++;
-  expanded.clear();
   data = null;
   error = null;
   loading = false;
   queued = false;
+  queuedFresh = false;
   pollAt = 0;
+  lastUpdated = 0;
+  query = '';
+  problemsOnly = false;
+  ui.refresh.classList.remove('busy');
+  syncFilterControls();
   updateBadge();
   render();
   if (cwd) load();
 }
 
-ui.refresh.addEventListener('click', () => load());
+ui.refresh.addEventListener('click', () => load(true));
+
+ui.search.addEventListener('input', () => {
+  query = ui.search.value.trim().toLowerCase();
+  render();
+});
+
+ui.problems.addEventListener('click', () => {
+  problemsOnly = !problemsOnly;
+  ui.problems.setAttribute('aria-pressed', String(problemsOnly));
+  render();
+});
+
+function itemMatches(item) {
+  if (problemsOnly && item.status !== 'problem' && item.status !== 'missing') return false;
+  if (!query) return true;
+  return [item.name, item.foundAs, item.source, item.sourceLabel].some((value) =>
+    String(value ?? '').toLowerCase().includes(query),
+  );
+}
 
 function itemView(item, a) {
+  const expanded = expandedSet();
   const open = expanded.has(item.key);
   const style = KIND_STYLES[item.kind];
   const desc = item.filePath ? a.descriptions?.[item.filePath] ?? null : null;
@@ -186,12 +281,20 @@ function itemView(item, a) {
   if (open) {
     const detail = el('div', 'detail');
     if (item.foundAs && item.foundAs !== item.name) detail.append(kv('source id', item.foundAs));
-    detail.append(kv('source', item.source || '(unknown)'));
+    detail.append(
+      kv('source', item.source || '(unknown)', {
+        copy: item.source ? { value: item.source, message: 'Source copied', title: 'Copy source' } : null,
+      }),
+    );
     if (item.commit) {
       const extra = [item.pullRequest ? `PR #${item.pullRequest}` : null, item.mergesInto ? `→ ${item.mergesInto}` : null]
         .filter(Boolean)
         .join(' ');
-      detail.append(kv('commit', `${String(item.commit).slice(0, 7)}${extra ? ` · ${extra}` : ''}`));
+      detail.append(
+        kv('commit', `${String(item.commit).slice(0, 7)}${extra ? ` · ${extra}` : ''}`, {
+          copy: { value: item.commit, message: 'Commit copied', title: 'Copy full commit' },
+        }),
+      );
     }
     if (item.relative) detail.append(kv('part', item.relative));
     for (const target of item.targets) {
@@ -201,8 +304,10 @@ function itemView(item, a) {
       const text = target.region ? `${target.path} · ${target.region}` : target.path;
       row.title = text;
       val.append(el('span', 'target-harness', target.harness || '?'));
-      const path = el('span', 'target-path', target.path);
-      path.title = text;
+      const path = el('button', 'target-path', target.path);
+      path.type = 'button';
+      path.title = `${text}\nClick to copy path`;
+      path.addEventListener('click', () => copyText(target.path, 'Path copied'));
       val.append(path);
       val.append(el('span', `target-state ${target.rendered ? 'ok' : 'warn'}`, target.rendered ? 'rendered' : 'missing'));
       row.append(val);
@@ -225,12 +330,15 @@ function empty(message, hint = '') {
 function render() {
   const a = data?.analysis;
   const counts = a?.counts;
+  const filtering = Boolean(query) || problemsOnly;
 
   ui.count.hidden = !counts?.items;
   ui.count.textContent = counts?.items ? String(counts.items) : '';
   ui.cwd.textContent = cwd ? shortCwd(cwd) : 'No folder';
   ui.cwd.title = cwd ?? '';
   ui.summary.textContent = counts && counts.items > 0 ? `${counts.project} project · ${counts.global} global` : '';
+  ui.refresh.classList.toggle('busy', loading);
+  updateAge();
 
   const rows = [];
 
@@ -251,9 +359,15 @@ function render() {
     const box = el('div', 'empty');
     box.append(el('div', 'err strong', 'akit list failed'));
     box.append(el('div', 'hint', error.slice(0, 2000)));
+    if (/Cannot run akit list/.test(error)) {
+      box.append(copyAction(INSTALL_COMMAND, 'Command copied', 'Copy install command', `Copy ${INSTALL_COMMAND}`));
+    }
     rows.push(box);
   } else if (a) {
     for (const collision of a.collisions) {
+      if (query && !`${collision.kind} ${collision.name} ${collision.wantedBy.map((w) => w.sourceLabel).join(' ')}`.toLowerCase().includes(query)) {
+        continue;
+      }
       const row = el('div', 'collision');
       row.append(el('span', 'bang', '!'));
       row.append(
@@ -275,15 +389,35 @@ function render() {
         rows.push(empty('No subscriptions.', `${found} found, but nothing is subscribed.`));
       }
     }
+    let shown = 0;
     for (const group of a.kinds) {
+      const items = group.items.filter(itemMatches);
+      if (!items.length) continue;
+      shown += items.length;
+      const collapsed = !filtering && collapsedGroups.has(group.kind);
       const style = KIND_STYLES[group.kind];
-      const header = el('div', 'group');
+      const header = el('button', 'group');
+      header.type = 'button';
+      header.setAttribute('aria-expanded', String(!collapsed));
       header.style.setProperty('--kind', style.color);
       header.append(icon(style.icon, style.color));
       header.append(el('span', 'group-label', group.label.toUpperCase()));
-      header.append(el('span', 'group-count', String(group.items.length)));
+      header.append(el('span', 'group-count', String(items.length)));
+      header.append(el('span', 'group-caret', collapsed ? '▸' : '▾'));
+      if (filtering) header.title = 'Clear the filter to collapse groups';
+      header.addEventListener('click', () => {
+        if (filtering) return;
+        if (collapsedGroups.has(group.kind)) collapsedGroups.delete(group.kind);
+        else collapsedGroups.add(group.kind);
+        render();
+      });
       rows.push(header);
-      for (const item of group.items) rows.push(itemView(item, a));
+      if (!collapsed) {
+        for (const item of items) rows.push(itemView(item, a));
+      }
+    }
+    if (a.items.length && shown === 0 && filtering) {
+      rows.push(empty('No kits match the filter.'));
     }
   }
 
@@ -296,7 +430,7 @@ function render() {
     return;
   }
   const hStyle = KIND_STYLES.harnesses;
-  const header = el('div', 'group');
+  const header = el('div', 'group static');
   header.style.setProperty('--kind', hStyle.color);
   header.append(icon(hStyle.icon, hStyle.color));
   header.append(el('span', 'group-label', 'HARNESSES'));
@@ -343,10 +477,11 @@ host.onServiceEvent((event) => {
   if (event.topic !== 'akit-changed') return;
   if (event.data?.cwd !== cwd) return;
   pollAt = 0;
-  load();
+  load(true);
 });
 
 setInterval(() => {
+  updateAge();
   if (document.visibilityState === 'hidden' || loading || !cwd) return;
   if (Date.now() >= pollAt) load();
 }, 1000);
