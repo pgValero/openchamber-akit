@@ -89,6 +89,14 @@ root.innerHTML = `
       <button class="toggle action-btn" type="button" data-update="project" title="Run akit update --project"><span class="glyph">↻</span><span class="label">Update project</span></button>
       <button class="toggle action-btn" type="button" data-update="global" title="Run akit update --global"><span class="glyph">↻</span><span class="label">Update global</span></button>
     </div>
+    <div class="viewer" hidden role="dialog" aria-modal="true" aria-label="File preview">
+      <div class="viewer-head">
+        <span class="viewer-path"></span>
+        <button class="copy" type="button" data-viewer-copy title="Copy file" aria-label="Copy file">copy</button>
+        <button class="icon-btn viewer-close" type="button" data-viewer-close title="Close" aria-label="Close">×</button>
+      </div>
+      <pre class="viewer-code"></pre>
+    </div>
   </div>`;
 
 const ui = {
@@ -108,6 +116,11 @@ const ui = {
   },
   scroll: root.querySelector('.scroll'),
   footer: root.querySelector('.footer'),
+  viewer: root.querySelector('.viewer'),
+  viewerPath: root.querySelector('.viewer-path'),
+  viewerCode: root.querySelector('.viewer-code'),
+  viewerCopy: root.querySelector('[data-viewer-copy]'),
+  viewerClose: root.querySelector('[data-viewer-close]'),
 };
 
 function el(tag, className, text) {
@@ -137,6 +150,60 @@ function copyAction(value, message, label = 'copy', title = 'Copy') {
   button.title = title;
   button.setAttribute('aria-label', title);
   button.addEventListener('click', () => copyText(value, message));
+  return button;
+}
+
+let viewerPath = '';
+
+function openViewer(path, name) {
+  viewerPath = path;
+  ui.viewerPath.textContent = path;
+  ui.viewerPath.title = path;
+  ui.viewerCode.textContent = 'Loading…';
+  ui.viewer.dataset.loaded = '';
+  ui.viewer.setAttribute('aria-label', `File preview: ${name || path}`);
+  ui.viewer.hidden = false;
+  ui.viewerClose.focus();
+  host
+    .serviceRequest({ method: 'GET', path: '/file', query: { path } })
+    .then((result) => {
+      if (viewerPath !== path) return;
+      let body;
+      try {
+        body = JSON.parse(result.body);
+      } catch {
+        throw new Error(`Unexpected answer (HTTP ${result.status}).`);
+      }
+      if (result.status !== 200 || body.error) throw new Error(body.error || `HTTP ${result.status}`);
+      if (viewerPath !== path) return;
+      ui.viewerCode.textContent = body.content ?? '';
+      ui.viewer.dataset.loaded = '1';
+    })
+    .catch((e) => {
+      if (viewerPath !== path) return;
+      ui.viewerCode.textContent = String(e?.message ?? e);
+    });
+}
+
+function closeViewer() {
+  viewerPath = '';
+  ui.viewer.hidden = true;
+  ui.viewer.dataset.loaded = '';
+  ui.viewerCode.textContent = '';
+}
+
+function openButton(path, name) {
+  const button = el('button', 'item-open', '↗');
+  button.type = 'button';
+  if (path) {
+    button.title = `Open ${path}`;
+    button.setAttribute('aria-label', `Open ${name} file`);
+    button.addEventListener('click', () => openViewer(path, name));
+  } else {
+    button.disabled = true;
+    button.title = 'No source file';
+    button.setAttribute('aria-label', 'No source file');
+  }
   return button;
 }
 
@@ -270,6 +337,11 @@ function setCwd(next) {
 }
 
 ui.refresh.addEventListener('click', () => load(true));
+ui.viewerClose.addEventListener('click', closeViewer);
+ui.viewerCopy.addEventListener('click', () => {
+  if (ui.viewer.dataset.loaded !== '1') return;
+  copyText(ui.viewerCode.textContent ?? '', 'File copied');
+});
 
 ui.search.addEventListener('input', () => {
   query = ui.search.value.trim().toLowerCase();
@@ -344,6 +416,11 @@ ui.collapseAll.addEventListener('click', () => {
 
 document.addEventListener('keydown', (event) => {
   if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if (event.key === 'Escape' && !ui.viewer.hidden) {
+    event.preventDefault();
+    closeViewer();
+    return;
+  }
   const target = event.target;
   const typing =
     target instanceof HTMLElement &&
@@ -398,6 +475,7 @@ function unmanagedView(item) {
   const open = expanded.has(item.key);
   const style = KIND_STYLES[item.kind] ?? KIND_STYLES.skills;
   const wrap = el('div', `item${open ? ' open' : ''}`);
+  const headRow = el('div', 'item-head-row');
   const head = el('button', 'item-head');
   head.type = 'button';
   head.setAttribute('aria-expanded', String(open));
@@ -413,7 +491,9 @@ function unmanagedView(item) {
     scheduleSave();
     render();
   });
-  wrap.append(head);
+  headRow.append(head);
+  headRow.append(openButton(item.path, item.name));
+  wrap.append(headRow);
 
   if (open && item.description) wrap.append(el('div', 'desc', item.description));
   if (open) {
@@ -445,6 +525,7 @@ function itemView(item, a) {
           : { glyph: '–', cls: 'dim', tip: 'No harness targets' };
 
   const wrap = el('div', `item${open ? ' open' : ''}`);
+  const headRow = el('div', 'item-head-row');
   const head = el('button', 'item-head');
   head.type = 'button';
   head.setAttribute('aria-expanded', String(open));
@@ -461,7 +542,9 @@ function itemView(item, a) {
     scheduleSave();
     render();
   });
-  wrap.append(head);
+  headRow.append(head);
+  headRow.append(openButton(item.filePath, item.name));
+  wrap.append(headRow);
 
   if (open && desc) wrap.append(el('div', 'desc', desc));
 

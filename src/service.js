@@ -184,6 +184,16 @@ const json = (res, status, body) => {
   res.end(JSON.stringify(body));
 };
 
+const FILE_MAX_BYTES = 1024 * 1024;
+
+async function readFileForViewer(filePath) {
+  if (!filePath || !isAbsolute(filePath)) throw new Error('Missing or invalid file.');
+  const info = await stat(filePath).catch(() => null);
+  if (!info?.isFile()) throw new Error(`File not found: ${filePath}`);
+  if (info.size > FILE_MAX_BYTES) throw new Error(`File is too large to show (${Math.ceil(info.size / 1024)} KB).`);
+  return { path: filePath, content: await readFile(filePath, 'utf8') };
+}
+
 const UPDATE_TIMEOUT = 120000;
 let updateJob = null;
 
@@ -270,6 +280,13 @@ const server = http.createServer((req, res) => {
     inventory(url.searchParams.get('cwd') ?? '', fresh).then(
       (body) => json(res, 200, body),
       (e) => json(res, 500, { error: String(e?.message ?? e) }),
+    );
+    return;
+  }
+  if (url.pathname === '/file' && req.method === 'GET') {
+    readFileForViewer(url.searchParams.get('path') ?? '').then(
+      (body) => json(res, 200, body),
+      (e) => json(res, 404, { error: String(e?.message ?? e) }),
     );
     return;
   }

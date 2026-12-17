@@ -178,6 +178,25 @@ test('service starts akit update per scope and rejects concurrent updates', asyn
   assert.match(await readFile(log, 'utf8'), /update --global --json/);
 });
 
+test('service reads a file for the panel viewer', async (t) => {
+  const file = join(await mkdtemp(join(tmpdir(), 'akit-file-')), 'SKILL.md');
+  await writeFile(file, '---\nname: x\n---\n# X\n');
+  const servicePort = String(port++);
+  const child = await startService({ OPENCHAMBER_SERVICE_PORT: servicePort, OPENCHAMBER_SERVICE_TOKEN: TOKEN });
+  t.after(() => child.kill());
+  const get = (filePath) =>
+    fetch(`http://127.0.0.1:${servicePort}/file?path=${encodeURIComponent(filePath)}`, {
+      headers: { Authorization: `Bearer ${TOKEN}` },
+    });
+  const ok = await get(file);
+  assert.equal(ok.status, 200);
+  assert.equal((await ok.json()).content, '---\nname: x\n---\n# X\n');
+  const missing = await get(join(file, '..', 'nope.md'));
+  assert.equal(missing.status, 404);
+  const relative = await get('relative.md');
+  assert.equal(relative.status, 404);
+});
+
 test('service rejects bad folder and unauthorized calls', async (t) => {
   const servicePort = String(port++);
   const child = await startService({ OPENCHAMBER_SERVICE_PORT: servicePort, OPENCHAMBER_SERVICE_TOKEN: TOKEN });
