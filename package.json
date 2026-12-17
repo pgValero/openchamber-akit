@@ -1,22 +1,31 @@
 {
   "name": "openchamber-akit",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "openchamber": {
     "apiVersion": 1,
-    "engines": { "openchamber": ">=2.10.2" },
+    "engines": {
+      "openchamber": ">=2.10.2"
+    },
     "id": "akit",
     "name": "akit",
     "icon": "icon.svg",
     "contributes": {
-      "panel": { "entry": "panel/index.html", "mobile": true },
+      "panel": {
+        "entry": "panel/index.html",
+        "mobile": true
+      },
       "page": true,
       "service": {
         "entry": "service/main.js",
         "runtime": "host",
         "permissions": {
-          "exec": ["akit", "uvx", "git"]
+          "exec": [
+            "akit",
+            "uvx",
+            "git"
+          ]
         }
       }
     }
