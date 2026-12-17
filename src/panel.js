@@ -92,12 +92,12 @@ root.innerHTML = `
       <button class="toggle" type="button" data-problems aria-pressed="false" title="Show only problems and unrendered targets">Problems</button>
       <button class="toggle glyph-toggle" type="button" data-collapse-all title="Collapse all groups" aria-label="Collapse or expand all groups">▲</button>
     </div>
+    <div class="scroll"></div>
+    <div class="footer" hidden></div>
     <div class="actions">
       <button class="toggle action-btn" type="button" data-update="project" title="Run akit update --project"><span class="glyph">↻</span><span class="label">Update project</span></button>
       <button class="toggle action-btn" type="button" data-update="global" title="Run akit update --global"><span class="glyph">↻</span><span class="label">Update global</span></button>
     </div>
-    <div class="scroll"></div>
-    <div class="footer" hidden></div>
   </div>`;
 
 const ui = {
