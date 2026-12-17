@@ -22,23 +22,6 @@
       }
       html[data-oc-surface="page"] .akit-panel { max-width: 920px; margin: 0 auto; }
 
-      .head {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        height: 32px;
-        flex: none;
-        padding: 0 14px;
-        font-size: 12.5px;
-      }
-      .count {
-        padding: 1px 5px;
-        border: 1px solid var(--oc-border);
-        border-radius: 4px;
-        font-size: 10px;
-        color: var(--oc-muted);
-      }
-      .spacer { flex: 1; }
       .icon-btn {
         width: 24px;
         height: 24px;
@@ -68,7 +51,7 @@
         align-items: center;
         gap: 8px;
         flex: none;
-        padding: 0 14px 8px;
+        padding: 10px 14px 8px;
         font-size: 11.5px;
         color: var(--oc-muted);
       }
@@ -153,6 +136,17 @@
       .action-btn:disabled { opacity: 0.5; cursor: default; }
       .action-btn:disabled:hover { color: var(--oc-fg); background: var(--oc-muted-surface, var(--oc-hover)); }
       .action-btn .glyph { display: inline-block; color: var(--oc-primary-text, var(--oc-primary)); }
+      .action-refresh {
+        width: 30px;
+        height: 26px;
+        flex: none;
+        border: 1px solid var(--oc-border);
+        border-radius: 6px;
+        background: var(--oc-muted-surface, var(--oc-hover));
+        color: var(--oc-fg);
+      }
+      .action-refresh:hover { background: var(--oc-hover); color: var(--oc-fg); }
+      .action-refresh .glyph { display: inline-block; color: var(--oc-primary-text, var(--oc-primary)); }
       .action-btn.busy .glyph { animation: spin 1s linear infinite; }
       .action-btn .label { overflow: hidden; text-overflow: ellipsis; }
 
@@ -342,13 +336,13 @@
       .harness-notes.err { color: var(--oc-error-text); }
 
       @media (pointer: coarse) {
-        .head { height: 44px; }
         .icon-btn { width: 40px; height: 40px; font-size: 16px; }
         .search { height: 40px; font-size: 16px; }
         .toggle { height: 40px; padding: 0 12px; }
         .count-toggle { height: 32px; padding: 0 8px; font-size: 11px; }
         .glyph-toggle { width: 40px; padding: 0; }
         .action-btn { height: 40px; font-size: 12px; }
+        .action-refresh { width: 40px; height: 40px; }
         .item-head { min-height: 44px; }
         .group { padding: 8px; }
         .copy { min-height: 32px; padding: 0 8px; }

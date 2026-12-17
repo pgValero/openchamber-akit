@@ -70,11 +70,6 @@ host.storage
 
 root.innerHTML = `
   <div class="akit-panel">
-    <div class="head">
-      <span class="count" hidden></span>
-      <span class="spacer"></span>
-      <button class="icon-btn" type="button" data-refresh title="Refresh" aria-label="Refresh"><span class="glyph">↻</span></button>
-    </div>
     <div class="loc">
       <span class="cwd"></span>
       <span class="summary">
@@ -92,11 +87,11 @@ root.innerHTML = `
     <div class="actions">
       <button class="toggle action-btn" type="button" data-update="project" title="Run akit update --project"><span class="glyph">↻</span><span class="label">Update project</span></button>
       <button class="toggle action-btn" type="button" data-update="global" title="Run akit update --global"><span class="glyph">↻</span><span class="label">Update global</span></button>
+      <button class="icon-btn action-refresh" type="button" data-refresh title="Refresh" aria-label="Refresh"><span class="glyph">↻</span></button>
     </div>
   </div>`;
 
 const ui = {
-  count: root.querySelector('.count'),
   refresh: root.querySelector('[data-refresh]'),
   cwd: root.querySelector('.cwd'),
   summary: root.querySelector('.summary'),
@@ -548,8 +543,6 @@ function render() {
   const counts = a?.counts;
   const filtering = Boolean(query) || problemsOnly;
 
-  ui.count.hidden = !counts?.items;
-  ui.count.textContent = counts?.items ? String(counts.items) : '';
   ui.cwd.textContent = cwd ? shortCwd(cwd) : 'No folder';
   ui.cwd.title = cwd ?? '';
   ui.summary.hidden = !counts?.items;
