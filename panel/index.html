@@ -58,13 +58,20 @@
       .cwd { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .summary { flex: none; display: inline-flex; align-items: center; gap: 4px; }
       .summary[hidden] { display: none; }
-      .count-toggle { height: 20px; padding: 0 5px; border-radius: 4px; font-size: 10px; }
-      .count-toggle[aria-pressed="true"] {
+      .scope-toggle {
+        padding: 0;
+        border: 0;
+        border-radius: 4px;
+        background: transparent;
         color: var(--oc-fg);
-        border-color: var(--oc-border);
-        background: var(--oc-hover);
+        font: inherit;
+        font-size: 11.5px;
+        font-weight: 500;
+        cursor: pointer;
       }
-      .count-toggle[aria-pressed="false"] { opacity: 0.5; }
+      .scope-toggle:hover { text-decoration: underline; }
+      .scope-toggle[aria-pressed="false"] { color: var(--oc-muted); opacity: 0.45; font-weight: 400; }
+      .scope-toggle:focus-visible { outline: 2px solid var(--oc-focus); outline-offset: 2px; }
 
       .filters {
         display: flex;
@@ -340,7 +347,7 @@
         .icon-btn { width: 40px; height: 40px; font-size: 16px; }
         .search { height: 40px; font-size: 16px; }
         .toggle { height: 40px; padding: 0 12px; }
-        .count-toggle { height: 32px; padding: 0 8px; font-size: 11px; }
+        .scope-toggle { padding: 8px 2px; }
         .glyph-toggle { width: 40px; padding: 0; }
         .action-btn { height: 40px; font-size: 12px; }
         .action-refresh { width: 40px; height: 40px; }
