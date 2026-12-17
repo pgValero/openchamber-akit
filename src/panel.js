@@ -76,6 +76,7 @@ root.innerHTML = `
         <button class="toggle count-toggle" type="button" data-scope="project" aria-pressed="true" title="Show project kits">0 project</button>
         <button class="toggle count-toggle" type="button" data-scope="global" aria-pressed="true" title="Show global kits">0 global</button>
       </span>
+      <button class="icon-btn action-refresh" type="button" data-refresh title="Refresh" aria-label="Refresh"><span class="glyph">↻</span></button>
     </div>
     <div class="filters">
       <input class="search" type="search" placeholder="Filter by name, source or target" aria-label="Filter kits by name, source or target" />
@@ -87,7 +88,6 @@ root.innerHTML = `
     <div class="actions">
       <button class="toggle action-btn" type="button" data-update="project" title="Run akit update --project"><span class="glyph">↻</span><span class="label">Update project</span></button>
       <button class="toggle action-btn" type="button" data-update="global" title="Run akit update --global"><span class="glyph">↻</span><span class="label">Update global</span></button>
-      <button class="icon-btn action-refresh" type="button" data-refresh title="Refresh" aria-label="Refresh"><span class="glyph">↻</span></button>
     </div>
   </div>`;
 
