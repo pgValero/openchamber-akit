@@ -73,8 +73,8 @@ root.innerHTML = `
     <div class="loc">
       <span class="cwd"></span>
       <span class="summary">
-        <button class="scope-toggle" type="button" data-scope="project" aria-pressed="true" title="Show project kits">0 project</button>
-        <button class="scope-toggle" type="button" data-scope="global" aria-pressed="true" title="Show global kits">0 global</button>
+        <button class="toggle count-toggle" type="button" data-scope="project" aria-pressed="true" title="Show project kits">0 project</button>
+        <button class="toggle count-toggle" type="button" data-scope="global" aria-pressed="true" title="Show global kits">0 global</button>
       </span>
       <button class="icon-btn action-refresh" type="button" data-refresh title="Refresh" aria-label="Refresh"><span class="glyph">↻</span></button>
     </div>
