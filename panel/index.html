@@ -145,15 +145,16 @@
         font-size: 11px;
         border: 1px solid var(--oc-border);
         border-radius: 6px;
-        background: transparent;
-        color: var(--oc-muted);
+        background: var(--oc-muted-surface, var(--oc-hover));
+        color: var(--oc-fg);
+        font-weight: 500;
         cursor: pointer;
         white-space: nowrap;
       }
       .action-btn:hover { color: var(--oc-fg); background: var(--oc-hover); }
-      .action-btn:disabled { opacity: 0.45; cursor: default; }
-      .action-btn:disabled:hover { color: var(--oc-muted); background: transparent; }
-      .action-btn .glyph { display: inline-block; }
+      .action-btn:disabled { opacity: 0.5; cursor: default; }
+      .action-btn:disabled:hover { color: var(--oc-fg); background: var(--oc-muted-surface, var(--oc-hover)); }
+      .action-btn .glyph { display: inline-block; color: var(--oc-primary-text, var(--oc-primary)); }
       .action-btn.busy .glyph { animation: spin 1s linear infinite; }
       .action-btn .label { overflow: hidden; text-overflow: ellipsis; }
 
