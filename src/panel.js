@@ -26,7 +26,6 @@ let loading = false;
 let queued = false;
 let queuedFresh = false;
 let token = 0;
-let lastUpdated = 0;
 let query = '';
 let problemsOnly = false;
 const scopeFilter = { project: true, global: true };
@@ -75,7 +74,6 @@ root.innerHTML = `
       <span class="title">akit</span>
       <span class="count" hidden></span>
       <span class="spacer"></span>
-      <span class="updated"></span>
       <button class="icon-btn" type="button" data-refresh title="Refresh" aria-label="Refresh"><span class="glyph">↻</span></button>
     </div>
     <div class="loc">
@@ -100,7 +98,6 @@ root.innerHTML = `
 
 const ui = {
   count: root.querySelector('.count'),
-  updated: root.querySelector('.updated'),
   refresh: root.querySelector('[data-refresh]'),
   cwd: root.querySelector('.cwd'),
   summary: root.querySelector('.summary'),
@@ -199,19 +196,6 @@ function updateBadge() {
   host.setBadge(count > 0 ? count : null).catch(() => {});
 }
 
-function updateAge() {
-  ui.updated.textContent = data && lastUpdated ? formatAge() : '';
-  ui.updated.title = lastUpdated ? new Date(lastUpdated).toLocaleTimeString() : '';
-}
-
-function formatAge() {
-  const seconds = Math.max(0, Math.floor((Date.now() - lastUpdated) / 1000));
-  if (seconds < 2) return 'updated just now';
-  if (seconds < 60) return `updated ${seconds}s ago`;
-  const minutes = Math.floor(seconds / 60);
-  return `updated ${minutes}m ago`;
-}
-
 function syncFilterControls() {
   ui.search.value = query;
   ui.problems.setAttribute('aria-pressed', String(problemsOnly));
@@ -252,12 +236,10 @@ function load(fresh = false) {
       };
       home = body.home ?? home;
       error = null;
-      lastUpdated = Date.now();
     })
     .catch((e) => {
       if (myToken !== token || myCwd !== cwd) return;
       error = String(e?.message ?? e);
-      if (!data) lastUpdated = 0;
     })
     .finally(() => {
       if (myToken !== token || myCwd !== cwd) return;
@@ -284,7 +266,6 @@ function setCwd(next) {
   loading = false;
   queued = false;
   queuedFresh = false;
-  lastUpdated = 0;
   query = '';
   problemsOnly = false;
   ui.refresh.classList.remove('busy');
@@ -578,7 +559,6 @@ function render() {
   ui.scope.project.setAttribute('aria-pressed', String(scopeFilter.project));
   ui.scope.global.setAttribute('aria-pressed', String(scopeFilter.global));
   ui.refresh.classList.toggle('busy', loading);
-  updateAge();
 
   const rows = [];
 
@@ -830,6 +810,5 @@ host.onServiceEvent((event) => {
   }
 });
 
-setInterval(updateAge, 1000);
 
 render();

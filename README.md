@@ -35,7 +35,7 @@ npm run build
 
 - Content follows OpenChamber's active project.
 - **Update project** / **Update global** run `akit update` for that scope in the background (needs network; disabled without a manifest for that scope). They show a spinner and a toast with the result, then reload the inventory; any manifest or rendered-file changes are left for you to review/commit.
-- `↻` refreshes manually and shows the last update time. The panel only reloads when opened, when the project changes, when `↻` is clicked, and after the Update buttons finish; there is no periodic polling or file watch.
+- `↻` refreshes manually. The panel only reloads when opened, when the project changes, when `↻` is clicked, and after the Update buttons finish; there is no periodic polling or file watch.
 - The `N project` / `N global` chips toggle scope filtering (both on shows everything). Filter kits by name, source, description or target, or toggle **Problems** (with its count) to show only problems and unrendered targets. Click a group header (`SKILLS`, `RULES`, `AGENTS`) to collapse it, or the `▲`/`▼` button to collapse/expand all groups. `/` focuses the search and `Esc` clears it.
 - Click an entry to expand it: frontmatter description, source id, source (https sources open in the browser), commit (and PR), part of the source, and each target (harness, path and whether it is rendered). Use the `copy` buttons or click a target path to copy it.
 - The `NOT IN AKIT` section lists skills and agents found in OpenCode-compatible folders (project and global `.opencode/`, `.claude/`, `.agents/`, `.codex/`, `.cursor/`, project `.github/`, global `.copilot/` skills, and `.opencode/agents/`) that no akit subscription renders there. They are expandable like akit entries.
