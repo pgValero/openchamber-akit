@@ -29,7 +29,7 @@ npm run build
 1. Open **Settings → Extensions**.
 2. Paste this folder's absolute path into **Folder, ZIP, or URL** and click **Add**.
 3. Approve the local service (runs `akit`, `uvx` and `git`).
-4. Click the `akit` icon in the right-hand rail. It is also available full-screen from **Pages** in the sidebar.
+4. Click the `akit` icon in the right-hand rail.
 
 ## Usage
 
@@ -42,7 +42,7 @@ npm run build
 - `AKIT DOCTOR` shows `akit doctor --json` findings with their fix command (copyable) when there are any.
 - Top notices summarize problems, unrendered targets and collisions; the `HARNESSES` section lists harnesses detected or selected by manifests. If a refresh fails, the last inventory stays visible with the error above it.
 - Collapsed groups and expanded entries are remembered across restarts through extension storage.
-- On mobile, the panel is available as a workspace tab and the full-screen page under More.
+- On mobile, the panel is available as a workspace tab (it needs `panel.mobile: true`).
 
 ## Limitations
 

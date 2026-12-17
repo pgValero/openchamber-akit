@@ -1,6 +1,6 @@
 {
   "name": "openchamber-akit",
-  "version": "1.0.17",
+  "version": "1.0.18",
   "private": true,
   "type": "module",
   "openchamber": {
@@ -16,7 +16,6 @@
         "entry": "panel/index.html",
         "mobile": true
       },
-      "page": true,
       "service": {
         "entry": "service/main.js",
         "runtime": "host",
