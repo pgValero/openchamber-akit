@@ -4,6 +4,7 @@ import skillIcon from '../assets/skill.svg';
 import ruleIcon from '../assets/rule.svg';
 import agentIcon from '../assets/agent.svg';
 import harnessIcon from '../assets/harness.svg';
+import akitIcon from '../icon.svg';
 
 const host = connectHost();
 const root = document.querySelector('#root');
@@ -14,6 +15,7 @@ const KIND_STYLES = {
   rules: { icon: ruleIcon, color: 'var(--oc-warning)' },
   agents: { icon: agentIcon, color: 'var(--oc-primary)' },
   harnesses: { icon: harnessIcon, color: 'var(--oc-success)' },
+  unmanaged: { icon: akitIcon, color: 'var(--oc-muted)' },
 };
 
 let cwd = null;
@@ -175,7 +177,7 @@ function load(fresh = false) {
         throw new Error(`Unexpected service answer (HTTP ${result.status}).`);
       }
       if (result.status !== 200 || body.error) throw new Error(body.error || `HTTP ${result.status}`);
-      data = { analysis: body.analysis, descriptions: body.descriptions ?? {} };
+      data = { analysis: body.analysis, descriptions: body.descriptions ?? {}, unmanaged: body.unmanaged ?? [] };
       home = body.home ?? home;
       error = null;
       lastUpdated = Date.now();
@@ -241,6 +243,47 @@ function itemMatches(item) {
   return [item.name, item.foundAs, item.source, item.sourceLabel].some((value) =>
     String(value ?? '').toLowerCase().includes(query),
   );
+}
+
+function unmanagedMatches(item) {
+  if (problemsOnly) return false;
+  if (!query) return true;
+  return [item.name, item.path, item.description].some((value) => String(value ?? '').toLowerCase().includes(query));
+}
+
+function unmanagedView(item) {
+  const expanded = expandedSet();
+  const open = expanded.has(item.key);
+  const style = KIND_STYLES[item.kind] ?? KIND_STYLES.skills;
+  const wrap = el('div', `item${open ? ' open' : ''}`);
+  const head = el('button', 'item-head');
+  head.type = 'button';
+  head.setAttribute('aria-expanded', String(open));
+  head.append(el('span', 'caret', open ? '▾' : '▸'));
+  const kindIcon = icon(style.icon, style.color);
+  kindIcon.title = item.kind === 'agents' ? 'Agent' : 'Skill';
+  head.append(kindIcon);
+  head.append(el('span', 'item-name', item.name));
+  head.append(el('span', `scope${item.scope === 'project' ? ' project' : ''}`, item.scope));
+  head.addEventListener('click', () => {
+    if (expanded.has(item.key)) expanded.delete(item.key);
+    else expanded.add(item.key);
+    render();
+  });
+  wrap.append(head);
+
+  if (open && item.description) wrap.append(el('div', 'desc', item.description));
+  if (open) {
+    const detail = el('div', 'detail');
+    detail.append(kv('kind', item.kind === 'agents' ? 'agent' : 'skill'));
+    detail.append(
+      kv('path', item.path, {
+        copy: { value: item.path, message: 'Path copied', title: 'Copy path' },
+      }),
+    );
+    wrap.append(detail);
+  }
+  return wrap;
 }
 
 function itemView(item, a) {
@@ -416,7 +459,33 @@ function render() {
         for (const item of items) rows.push(itemView(item, a));
       }
     }
-    if (a.items.length && shown === 0 && filtering) {
+    const unmanagedAll = a.unmanaged ?? [];
+    const unmanagedItems = unmanagedAll.filter(unmanagedMatches);
+    if (unmanagedItems.length) {
+      shown += unmanagedItems.length;
+      const collapsed = !filtering && collapsedGroups.has('unmanaged');
+      const style = KIND_STYLES.unmanaged;
+      const header = el('button', 'group');
+      header.type = 'button';
+      header.setAttribute('aria-expanded', String(!collapsed));
+      header.style.setProperty('--kind', style.color);
+      header.append(icon(style.icon, style.color));
+      header.append(el('span', 'group-label', 'NOT IN AKIT'));
+      header.append(el('span', 'group-count', String(unmanagedItems.length)));
+      header.append(el('span', 'group-caret', collapsed ? '▸' : '▾'));
+      if (filtering) header.title = 'Clear the filter to collapse groups';
+      header.addEventListener('click', () => {
+        if (filtering) return;
+        if (collapsedGroups.has('unmanaged')) collapsedGroups.delete('unmanaged');
+        else collapsedGroups.add('unmanaged');
+        render();
+      });
+      rows.push(header);
+      if (!collapsed) {
+        for (const item of unmanagedItems) rows.push(unmanagedView(item));
+      }
+    }
+    if ((a.items.length || unmanagedAll.length) && shown === 0 && filtering) {
       rows.push(empty('No kits match the filter.'));
     }
   }

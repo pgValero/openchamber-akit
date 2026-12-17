@@ -7,6 +7,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute } from 'node:path';
 import { createServiceHost } from '@openchamber/sdk';
 import { frontmatterDescription, normalizeList } from './model.js';
+import { scanUnmanaged } from './unmanaged.js';
 
 const PORT = Number(process.env.OPENCHAMBER_SERVICE_PORT);
 const TOKEN = process.env.OPENCHAMBER_SERVICE_TOKEN ?? '';
@@ -161,8 +162,10 @@ async function collect(cwd) {
   const payload = JSON.parse(stdout);
   const analysis = normalizeList(payload);
   const descriptions = await readDescriptions(analysis.items);
+  const rendered = analysis.items.flatMap((item) => item.targets.map((target) => target.path));
+  const unmanaged = await scanUnmanaged({ root, home: homedir(), rendered });
   syncWatches(cwd, root, payload.manifests?.user ?? null);
-  return { cwd, home: homedir(), analysis, descriptions };
+  return { cwd, home: homedir(), analysis, descriptions, unmanaged };
 }
 
 async function inventory(cwd, fresh) {
