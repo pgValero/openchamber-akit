@@ -4,3 +4,6 @@ node_modules/
 .agents/skills/
 .akit/
 # END akit
+
+# local test skill, never commit
+.opencode/skills/akit-panel-preview/
