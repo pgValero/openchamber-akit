@@ -16,7 +16,7 @@ const KIND_STYLES = {
   agents: { icon: agentIcon, color: 'var(--oc-primary)' },
   harnesses: { icon: harnessIcon, color: 'var(--oc-success)' },
   unmanaged: { icon: akitIcon, color: 'var(--oc-muted)' },
-  doctor: { icon: ruleIcon, color: 'var(--oc-warning)' },
+  doctor: { icon: ruleIcon, color: 'var(--oc-error)' },
 };
 
 let cwd = null;
