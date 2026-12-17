@@ -528,7 +528,7 @@ function render() {
   } else if (error && !a) {
     rows.push(errorBox(error));
   } else if (a) {
-    const findings = a.doctor?.findings ?? [];
+    const findings = data.doctor?.findings ?? [];
     if (findings.length) {
       const collapsed = !filtering && collapsedGroups.has('doctor');
       const style = KIND_STYLES.doctor;
