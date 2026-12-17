@@ -137,17 +137,17 @@
       .action-btn:disabled:hover { color: var(--oc-fg); background: var(--oc-muted-surface, var(--oc-hover)); }
       .action-btn .glyph { display: inline-block; color: var(--oc-primary-text, var(--oc-primary)); }
       .action-refresh {
-        width: 30px;
-        height: 26px;
+        width: 24px;
+        height: 24px;
         flex: none;
-        border: 1px solid var(--oc-border);
+        border: 0;
         border-radius: 6px;
-        background: var(--oc-muted-surface, var(--oc-hover));
-        color: var(--oc-fg);
+        background: transparent;
+        color: var(--oc-muted);
       }
-      .loc .action-refresh { width: 24px; height: 22px; }
+      .loc .action-refresh { width: 24px; height: 24px; }
       .action-refresh:hover { background: var(--oc-hover); color: var(--oc-fg); }
-      .action-refresh .glyph { display: inline-block; color: var(--oc-primary-text, var(--oc-primary)); }
+      .action-refresh .glyph { display: inline-block; color: inherit; font-size: 14px; }
       .action-btn.busy .glyph { animation: spin 1s linear infinite; }
       .action-btn .label { overflow: hidden; text-overflow: ellipsis; }
 
@@ -344,7 +344,7 @@
         .glyph-toggle { width: 40px; padding: 0; }
         .action-btn { height: 40px; font-size: 12px; }
         .action-refresh { width: 40px; height: 40px; }
-        .loc .action-refresh { width: 32px; height: 32px; }
+        .loc .action-refresh { width: 40px; height: 40px; }
         .item-head { min-height: 44px; }
         .group { padding: 8px; }
         .copy { min-height: 32px; padding: 0 8px; }
