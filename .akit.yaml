@@ -1,0 +1,6 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ftschindler/federated-agent-kits/v0.24.0/schema/akit-manifest.schema.json
+version: 1
+skills:
+  ftschindler/federated-agent-kits#6b9652ac2021ce23e8307ea61a05c1bc5239eb57: akit  # frozen: main, 2026-12-17
+rules:
+- ftschindler/federated-agent-kits#6b9652ac2021ce23e8307ea61a05c1bc5239eb57: akit  # frozen: main, 2026-12-17
