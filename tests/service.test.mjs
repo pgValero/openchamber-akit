@@ -141,6 +141,43 @@ test('service reports a crashed akit without the install hint', async (t) => {
   assert.equal(/Install it/.test(body.error), false);
 });
 
+test('service starts akit update per scope and rejects concurrent updates', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'akit-bin-'));
+  const cwd = await mkdtemp(join(tmpdir(), 'akit-cwd-'));
+  const log = join(dir, 'update.log');
+  await writeFile(
+    join(dir, 'akit'),
+    `#!/bin/sh\nif [ "$1" = "update" ]; then\n  echo "$@" >> "${log}"\n  sleep 0.3\n  printf '{"command":"update","changed":true,"moved":[{"kind":"skills"}],"notes":[]}\\n'\n  exit 0\nfi\nif [ "$1" = "doctor" ]; then\n  printf '{"healthy":true,"findings":[]}\\n'\n  exit 0\nfi\ncat <<'EOF'\n${JSON.stringify(PAYLOAD)}\nEOF\n`,
+  );
+  await chmod(join(dir, 'akit'), 0o755);
+  const servicePort = String(port++);
+  const child = await startService({
+    PATH: `${dir}:${process.env.PATH}`,
+    OPENCHAMBER_SERVICE_PORT: servicePort,
+    OPENCHAMBER_SERVICE_TOKEN: TOKEN,
+  });
+  t.after(() => child.kill());
+  const post = (body) =>
+    fetch(`http://127.0.0.1:${servicePort}/update`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  const bad = await post({ cwd, scope: 'everywhere' });
+  assert.equal(bad.status, 400);
+  const first = await post({ cwd, scope: 'project' });
+  assert.equal(first.status, 200);
+  assert.deepEqual(await first.json(), { started: true, scope: 'project' });
+  const second = await post({ cwd, scope: 'global' });
+  assert.equal(second.status, 409);
+  await new Promise((r) => setTimeout(r, 700));
+  assert.match(await readFile(log, 'utf8'), /update --project --json/);
+  const third = await post({ cwd, scope: 'global' });
+  assert.equal(third.status, 200);
+  await new Promise((r) => setTimeout(r, 700));
+  assert.match(await readFile(log, 'utf8'), /update --global --json/);
+});
+
 test('service rejects bad folder and unauthorized calls', async (t) => {
   const servicePort = String(port++);
   const child = await startService({ OPENCHAMBER_SERVICE_PORT: servicePort, OPENCHAMBER_SERVICE_TOKEN: TOKEN });

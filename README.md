@@ -2,7 +2,7 @@
 
 OpenChamber extension equivalent to [herdr-akit](https://github.com/pgValero/herdr-akit): adds an `akit` panel to the right-hand rail showing what `akit` has configured for the active project: skills, rules and agents, their scope (project/global), source, pin, harnesses they render to, and problems or collisions.
 
-It is read-only: it runs `akit list --json` in the active project's folder and never modifies manifests or rendered files.
+It reads `akit list --json` in the active project's folder and never changes anything on its own. The only writes are the explicit **Update project** / **Update global** buttons, which run `akit update --project --json` / `akit update --global --json` (fetch sources, move pins and render).
 
 ## Contents
 
@@ -34,6 +34,7 @@ npm run build
 ## Usage
 
 - Content follows OpenChamber's active project.
+- **Update project** / **Update global** run `akit update` for that scope in the background (needs network; disabled without a manifest for that scope). They show a spinner and a toast with the result, then reload the inventory; any manifest or rendered-file changes are left for you to review/commit.
 - `↻` refreshes manually and shows the last update time. It also refreshes when the project changes, when the project `.akit.yaml` or global `manifest.yaml` changes (local watch, instantly), and on a 15 s poll while the window is visible.
 - The `N project` / `N global` chips toggle scope filtering (both on shows everything). Filter kits by name, source, description or target, or toggle **Problems** (with its count) to show only problems and unrendered targets. Click a group header (`SKILLS`, `RULES`, `AGENTS`) to collapse it, or the `▲`/`▼` button to collapse/expand all groups. `/` focuses the search and `Esc` clears it.
 - Click an entry to expand it: frontmatter description, source id, source (https sources open in the browser), commit (and PR), part of the source, and each target (harness, path and whether it is rendered). Use the `copy` buttons or click a target path to copy it.

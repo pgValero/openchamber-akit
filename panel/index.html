@@ -59,7 +59,7 @@
       .icon-btn .glyph { display: inline-block; }
       .icon-btn.busy .glyph { animation: spin 1s linear infinite; }
       @keyframes spin { to { transform: rotate(360deg); } }
-      @media (prefers-reduced-motion: reduce) { .icon-btn.busy .glyph { animation: none; } }
+      @media (prefers-reduced-motion: reduce) { .icon-btn.busy .glyph, .action-btn.busy .glyph { animation: none; } }
       .icon-btn:focus-visible, .item-head:focus-visible, .group:focus-visible, .toggle:focus-visible, .copy:focus-visible, .target-path:focus-visible, .search:focus-visible {
         outline: 2px solid var(--oc-focus);
         outline-offset: -2px;
@@ -125,6 +125,36 @@
         background: color-mix(in srgb, var(--oc-error) 12%, transparent);
       }
       .toggle[data-problems][aria-pressed="true"]:hover { color: var(--oc-error-text); background: color-mix(in srgb, var(--oc-error) 18%, transparent); }
+
+      .actions {
+        display: flex;
+        gap: 6px;
+        flex: none;
+        padding: 0 14px 8px;
+      }
+      .action-btn {
+        flex: 1;
+        min-width: 0;
+        height: 26px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        padding: 0 6px;
+        font-size: 11px;
+        border: 1px solid var(--oc-border);
+        border-radius: 6px;
+        background: transparent;
+        color: var(--oc-muted);
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .action-btn:hover { color: var(--oc-fg); background: var(--oc-hover); }
+      .action-btn:disabled { opacity: 0.45; cursor: default; }
+      .action-btn:disabled:hover { color: var(--oc-muted); background: transparent; }
+      .action-btn .glyph { display: inline-block; }
+      .action-btn.busy .glyph { animation: spin 1s linear infinite; }
+      .action-btn .label { overflow: hidden; text-overflow: ellipsis; }
 
       .scroll {
         flex: 1;
@@ -318,6 +348,7 @@
         .toggle { height: 40px; padding: 0 12px; }
         .count-toggle { height: 32px; padding: 0 8px; font-size: 11px; }
         .glyph-toggle { width: 40px; padding: 0; }
+        .action-btn { height: 40px; font-size: 12px; }
         .item-head { min-height: 44px; }
         .group { padding: 8px; }
         .copy { min-height: 32px; padding: 0 8px; }

@@ -255,6 +255,77 @@ const json = (res, status, body) => {
   res.end(JSON.stringify(body));
 };
 
+const UPDATE_TIMEOUT = 120000;
+let updateJob = null;
+
+async function runUpdate(cwd, scope) {
+  const flag = scope === 'global' ? '--global' : '--project';
+  let detail = '';
+  let missing = false;
+  let result = null;
+  const attempt = async (cmd, baseArgs) => {
+    try {
+      const r = await run(cmd, [...baseArgs, 'update', flag, '--json'], { cwd, timeout: UPDATE_TIMEOUT });
+      const text = r.stdout.trim();
+      if (r.code === 0 && text.startsWith('{')) {
+        try {
+          result = JSON.parse(text);
+          return true;
+        } catch {}
+      }
+      detail = (r.stderr || r.stdout || `akit exited ${r.code}`).trim();
+      return false;
+    } catch (e) {
+      detail = String(e?.message ?? e);
+      missing = /not found|no such file|cannot start|ENOENT|program not found/i.test(detail);
+      return false;
+    }
+  };
+  let ok = await attempt('akit', []);
+  if (!ok && missing) {
+    ok = await attempt('uvx', ['--from', 'federated-agent-kits', 'akit']);
+    if (!ok && detail) detail = `Cannot run akit update. Install it with: uv tool install federated-agent-kits\n${detail}`.trim();
+  } else if (!ok && /exit status 128|index\.lock|Unable to create|cannot lock/i.test(detail)) {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    ok = await attempt('akit', []);
+  }
+  if (!ok) throw new Error(detail || 'akit update failed');
+  return {
+    changed: Boolean(result?.changed),
+    moved: Array.isArray(result?.moved) ? result.moved.length : 0,
+  };
+}
+
+function runUpdateJob(cwd, scope) {
+  serialized(() => runUpdate(cwd, scope))
+    .then((result) => {
+      cache.clear();
+      return host
+        .emit('akit-update-done', { cwd, scope, ...result })
+        .catch(() => {})
+        .then(() => host.emit('akit-changed', { cwd: scope === 'global' ? null : cwd }).catch(() => {}));
+    })
+    .catch((e) => host.emit('akit-update-error', { cwd, scope, error: String(e?.message ?? e) }).catch(() => {}))
+    .finally(() => {
+      updateJob = null;
+    });
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let data = '';
+    req.on('data', (chunk) => {
+      data += chunk;
+      if (data.length > 65536) {
+        reject(new Error('Request body too large.'));
+        req.destroy();
+      }
+    });
+    req.on('end', () => resolve(data));
+    req.on('error', reject);
+  });
+}
+
 const server = http.createServer((req, res) => {
   if (req.headers.authorization !== `Bearer ${TOKEN}`) {
     json(res, 401, { error: 'unauthorized' });
@@ -270,6 +341,51 @@ const server = http.createServer((req, res) => {
     inventory(url.searchParams.get('cwd') ?? '', fresh).then(
       (body) => json(res, 200, body),
       (e) => json(res, 500, { error: String(e?.message ?? e) }),
+    );
+    return;
+  }
+  if (url.pathname === '/update' && req.method === 'POST') {
+    readBody(req).then(
+      (raw) => {
+        let body;
+        try {
+          body = JSON.parse(raw);
+        } catch {
+          json(res, 400, { error: 'Invalid request body.' });
+          return;
+        }
+        const scope = body?.scope === 'global' ? 'global' : body?.scope === 'project' ? 'project' : null;
+        if (!scope) {
+          json(res, 400, { error: 'Unknown scope.' });
+          return;
+        }
+        const cwd = String(body?.cwd ?? '');
+        if (!cwd || !isAbsolute(cwd)) {
+          json(res, 400, { error: 'Missing or invalid folder.' });
+          return;
+        }
+        if (updateJob) {
+          json(res, 409, { error: 'An update is already running.' });
+          return;
+        }
+        stat(cwd).then(
+          (info) => {
+            if (!info.isDirectory()) {
+              json(res, 400, { error: `Folder not found: ${cwd}` });
+              return;
+            }
+            if (updateJob) {
+              json(res, 409, { error: 'An update is already running.' });
+              return;
+            }
+            updateJob = { cwd, scope };
+            json(res, 200, { started: true, scope });
+            runUpdateJob(cwd, scope);
+          },
+          () => json(res, 400, { error: `Folder not found: ${cwd}` }),
+        );
+      },
+      () => json(res, 400, { error: 'Invalid request body.' }),
     );
     return;
   }

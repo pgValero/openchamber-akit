@@ -34,6 +34,8 @@ let problemsOnly = false;
 const scopeFilter = { project: true, global: true };
 let prefsLoaded = false;
 let saveTimer = null;
+const updating = { project: false, global: false };
+const updateTimers = {};
 const collapsedGroups = new Set();
 const expandedByCwd = new Map();
 
@@ -90,6 +92,10 @@ root.innerHTML = `
       <button class="toggle" type="button" data-problems aria-pressed="false" title="Show only problems and unrendered targets">Problems</button>
       <button class="toggle glyph-toggle" type="button" data-collapse-all title="Collapse all groups" aria-label="Collapse or expand all groups">▲</button>
     </div>
+    <div class="actions">
+      <button class="toggle action-btn" type="button" data-update="project" title="Run akit update --project"><span class="glyph">↻</span><span class="label">Update project</span></button>
+      <button class="toggle action-btn" type="button" data-update="global" title="Run akit update --global"><span class="glyph">↻</span><span class="label">Update global</span></button>
+    </div>
     <div class="scroll"></div>
     <div class="footer" hidden></div>
   </div>`;
@@ -107,6 +113,10 @@ const ui = {
   search: root.querySelector('.search'),
   problems: root.querySelector('[data-problems]'),
   collapseAll: root.querySelector('[data-collapse-all]'),
+  update: {
+    project: root.querySelector('[data-update="project"]'),
+    global: root.querySelector('[data-update="global"]'),
+  },
   scroll: root.querySelector('.scroll'),
   footer: root.querySelector('.footer'),
 };
@@ -308,6 +318,45 @@ for (const [scope, button] of Object.entries(ui.scope)) {
     scopeFilter[scope] = !scopeFilter[scope];
     render();
   });
+}
+
+function clearUpdateTimer(scope) {
+  clearTimeout(updateTimers[scope]);
+  delete updateTimers[scope];
+}
+
+function startUpdate(scope) {
+  if (!cwd || updating.project || updating.global) return;
+  updating[scope] = true;
+  updateTimers[scope] = setTimeout(() => {
+    delete updateTimers[scope];
+    if (!updating[scope]) return;
+    updating[scope] = false;
+    host.toast({ kind: 'error', message: 'Update timed out.' }).catch(() => {});
+    render();
+    if (cwd) load(true);
+  }, 150000);
+  render();
+  host
+    .serviceRequest({ method: 'POST', path: '/update', body: JSON.stringify({ cwd, scope }) })
+    .then((result) => {
+      let body = null;
+      try {
+        body = JSON.parse(result.body);
+      } catch {}
+      if (result.status !== 200 || body?.error) throw new Error(body?.error || `HTTP ${result.status}`);
+    })
+    .catch((e) => {
+      clearUpdateTimer(scope);
+      updating[scope] = false;
+      const first = String(e?.message ?? e).split('\n')[0];
+      host.toast({ kind: 'error', message: `Update failed: ${first}` }).catch(() => {});
+      render();
+    });
+}
+
+for (const [scope, button] of Object.entries(ui.update)) {
+  button.addEventListener('click', () => startUpdate(scope));
 }
 
 ui.collapseAll.addEventListener('click', () => {
@@ -688,6 +737,24 @@ function render() {
   const issues = counts ? counts.problems + counts.notRendered : 0;
   ui.problems.textContent = issues > 0 ? `Problems ${issues}` : 'Problems';
 
+  const manifests = a?.manifests;
+  const anyUpdating = updating.project || updating.global;
+  for (const [scope, button] of Object.entries(ui.update)) {
+    const busy = updating[scope];
+    const hasManifest = scope === 'project' ? Boolean(manifests?.project) : Boolean(manifests?.user);
+    button.disabled = !cwd || anyUpdating || !hasManifest;
+    button.classList.toggle('busy', busy);
+    button.title = !cwd
+      ? 'Open a project first'
+      : !hasManifest
+        ? `No ${scope} manifest`
+        : busy
+          ? `Running akit update --${scope}…`
+          : `Run akit update --${scope}`;
+    const label = button.querySelector('.label');
+    if (label) label.textContent = busy ? 'Updating…' : scope === 'project' ? 'Update project' : 'Update global';
+  }
+
   ui.scroll.replaceChildren(...rows);
 
   const harnesses = a?.harnesses ?? [];
@@ -741,10 +808,31 @@ host.onReady((ctx) => {
 host.onDirectory((directory) => setCwd(directory ?? null));
 
 host.onServiceEvent((event) => {
-  if (event.topic !== 'akit-changed') return;
-  if (event.data?.cwd !== cwd) return;
-  pollAt = 0;
-  load(true);
+  if (event.topic === 'akit-changed') {
+    const target = event.data?.cwd;
+    if (target !== null && target !== undefined && target !== cwd) return;
+    pollAt = 0;
+    load(true);
+    return;
+  }
+  if (event.topic === 'akit-update-done' || event.topic === 'akit-update-error') {
+    const scope = event.data?.scope === 'global' ? 'global' : 'project';
+    clearUpdateTimer(scope);
+    updating[scope] = false;
+    if (event.topic === 'akit-update-done') {
+      const moved = Number(event.data?.moved) || 0;
+      const label = scope === 'global' ? 'Global kits' : 'Project kits';
+      const message = event.data?.changed
+        ? `${label} updated${moved ? ` (${moved} moved)` : ''}`
+        : `${label} already up to date`;
+      host.toast({ kind: 'success', message }).catch(() => {});
+    } else {
+      const first = String(event.data?.error ?? 'Update failed').split('\n')[0];
+      host.toast({ kind: 'error', message: `Update failed: ${first}` }).catch(() => {});
+      if (event.data?.cwd === cwd || scope === 'global') load(true);
+    }
+    render();
+  }
 });
 
 setInterval(() => {
