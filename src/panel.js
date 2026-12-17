@@ -31,6 +31,7 @@ let pollAt = 0;
 let lastUpdated = 0;
 let query = '';
 let problemsOnly = false;
+const scopeFilter = { project: true, global: true };
 let prefsLoaded = false;
 let saveTimer = null;
 const collapsedGroups = new Set();
@@ -79,7 +80,10 @@ root.innerHTML = `
     </div>
     <div class="loc">
       <span class="cwd"></span>
-      <span class="summary"></span>
+      <span class="summary">
+        <button class="toggle count-toggle" type="button" data-scope="project" aria-pressed="true" title="Show project kits">0 project</button>
+        <button class="toggle count-toggle" type="button" data-scope="global" aria-pressed="true" title="Show global kits">0 global</button>
+      </span>
     </div>
     <div class="filters">
       <input class="search" type="search" placeholder="Filter by name, source or target" aria-label="Filter kits by name, source or target" />
@@ -96,6 +100,10 @@ const ui = {
   refresh: root.querySelector('[data-refresh]'),
   cwd: root.querySelector('.cwd'),
   summary: root.querySelector('.summary'),
+  scope: {
+    project: root.querySelector('[data-scope="project"]'),
+    global: root.querySelector('[data-scope="global"]'),
+  },
   search: root.querySelector('.search'),
   problems: root.querySelector('[data-problems]'),
   collapseAll: root.querySelector('[data-collapse-all]'),
@@ -293,6 +301,15 @@ ui.problems.addEventListener('click', () => {
   render();
 });
 
+for (const [scope, button] of Object.entries(ui.scope)) {
+  button.addEventListener('click', () => {
+    const other = scope === 'project' ? 'global' : 'project';
+    if (scopeFilter[scope] && !scopeFilter[other]) return;
+    scopeFilter[scope] = !scopeFilter[scope];
+    render();
+  });
+}
+
 ui.collapseAll.addEventListener('click', () => {
   const keys = visibleGroupKeys();
   if (!keys.length) return;
@@ -325,7 +342,12 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
+function scopeMatches(item) {
+  return scopeFilter[item.scope] !== false;
+}
+
 function itemMatches(item, a) {
+  if (!scopeMatches(item)) return false;
   if (problemsOnly && item.status !== 'problem' && item.status !== 'missing') return false;
   if (!query) return true;
   const values = [
@@ -345,6 +367,7 @@ function itemMatches(item, a) {
 }
 
 function unmanagedMatches(item) {
+  if (!scopeMatches(item)) return false;
   if (problemsOnly) return false;
   if (!query) return true;
   return [item.name, item.path, item.description].some((value) => String(value ?? '').toLowerCase().includes(query));
@@ -504,7 +527,11 @@ function render() {
   ui.count.textContent = counts?.items ? String(counts.items) : '';
   ui.cwd.textContent = cwd ? shortCwd(cwd) : 'No folder';
   ui.cwd.title = cwd ?? '';
-  ui.summary.textContent = counts && counts.items > 0 ? `${counts.project} project · ${counts.global} global` : '';
+  ui.summary.hidden = !counts?.items;
+  ui.scope.project.textContent = `${counts?.project ?? 0} project`;
+  ui.scope.global.textContent = `${counts?.global ?? 0} global`;
+  ui.scope.project.setAttribute('aria-pressed', String(scopeFilter.project));
+  ui.scope.global.setAttribute('aria-pressed', String(scopeFilter.global));
   ui.refresh.classList.toggle('busy', loading);
   updateAge();
 
@@ -646,7 +673,8 @@ function render() {
         for (const item of unmanagedItems) rows.push(unmanagedView(item));
       }
     }
-    if ((a.items.length || unmanagedAll.length) && shown === 0 && filtering) {
+    const scopeFiltering = !scopeFilter.project || !scopeFilter.global;
+    if ((a.items.length || unmanagedAll.length) && shown === 0 && (filtering || scopeFiltering)) {
       rows.push(empty('No kits match the filter.'));
     }
   }
