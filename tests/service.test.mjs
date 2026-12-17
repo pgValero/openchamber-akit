@@ -120,6 +120,27 @@ test('service caches briefly and bypasses the cache on fresh=1', async (t) => {
   assert.equal(calls, 2);
 });
 
+test('service reports a crashed akit without the install hint', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'akit-bin-'));
+  const cwd = await mkdtemp(join(tmpdir(), 'akit-cwd-'));
+  await writeFile(join(dir, 'akit'), '#!/bin/sh\necho "boom" >&2\nexit 1\n');
+  await chmod(join(dir, 'akit'), 0o755);
+  const servicePort = String(port++);
+  const child = await startService({
+    PATH: `${dir}:${process.env.PATH}`,
+    OPENCHAMBER_SERVICE_PORT: servicePort,
+    OPENCHAMBER_SERVICE_TOKEN: TOKEN,
+  });
+  t.after(() => child.kill());
+  const res = await fetch(`http://127.0.0.1:${servicePort}/inventory?cwd=${encodeURIComponent(cwd)}`, {
+    headers: { Authorization: `Bearer ${TOKEN}` },
+  });
+  const body = await res.json();
+  assert.equal(res.status, 500);
+  assert.equal(body.error, 'boom');
+  assert.equal(/Install it/.test(body.error), false);
+});
+
 test('service rejects bad folder and unauthorized calls', async (t) => {
   const servicePort = String(port++);
   const child = await startService({ OPENCHAMBER_SERVICE_PORT: servicePort, OPENCHAMBER_SERVICE_TOKEN: TOKEN });

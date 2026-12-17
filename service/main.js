@@ -499,25 +499,35 @@ function run(cmd, args, { cwd, timeout }) {
 async function akitJson(cwd) {
   let detail = "";
   let missing = false;
-  try {
-    const r = await run("akit", ["list", "--json"], { cwd, timeout: 2e4 });
-    if (r.code === 0 && r.stdout.trim()) return r.stdout;
-    detail = (r.stderr || r.stdout || `akit exited ${r.code}`).trim();
-  } catch (e) {
-    detail = String(e?.message ?? e);
-    missing = /not found|no such file|cannot start|ENOENT|program not found/i.test(detail);
-    if (!missing) throw new Error(detail);
-  }
-  if (missing) {
+  const attempt = async () => {
     try {
-      const r = await run("uvx", ["--from", "federated-agent-kits", "akit", "list", "--json"], { cwd, timeout: 6e4 });
+      const r = await run("akit", ["list", "--json"], { cwd, timeout: 2e4 });
       if (r.code === 0 && r.stdout.trim()) return r.stdout;
-      detail = `${detail}
-uvx: ${(r.stderr || r.stdout || `exited ${r.code}`).trim()}`;
+      detail = (r.stderr || r.stdout || `akit exited ${r.code}`).trim();
+      return null;
     } catch (e) {
-      detail = `${detail}
-uvx: ${String(e?.message ?? e)}`;
+      detail = String(e?.message ?? e);
+      missing = /not found|no such file|cannot start|ENOENT|program not found/i.test(detail);
+      if (!missing) throw new Error(detail);
+      return null;
     }
+  };
+  let stdout = await attempt();
+  if (stdout) return stdout;
+  if (!missing && /exit status 128|index\.lock|Unable to create|cannot lock/i.test(detail)) {
+    await new Promise((resolve2) => setTimeout(resolve2, 300));
+    stdout = await attempt();
+    if (stdout) return stdout;
+  }
+  if (!missing) throw new Error(detail);
+  try {
+    const r = await run("uvx", ["--from", "federated-agent-kits", "akit", "list", "--json"], { cwd, timeout: 6e4 });
+    if (r.code === 0 && r.stdout.trim()) return r.stdout;
+    detail = `${detail}
+uvx: ${(r.stderr || r.stdout || `exited ${r.code}`).trim()}`;
+  } catch (e) {
+    detail = `${detail}
+uvx: ${String(e?.message ?? e)}`;
   }
   throw new Error(`Cannot run akit list. Install it with: uv tool install federated-agent-kits
 ${detail}`.trim());
@@ -645,6 +655,13 @@ function syncWatches(cwd, root, userManifest) {
 }
 var cache = /* @__PURE__ */ new Map();
 var pending = /* @__PURE__ */ new Map();
+var akitChain = Promise.resolve();
+function serialized(task) {
+  const next = akitChain.then(task, task);
+  akitChain = next.catch(() => {
+  });
+  return next;
+}
 function pruneWatches() {
   const cutoff = Date.now() - WATCH_IDLE_MS;
   for (const [cwd, set] of watchSets) {
@@ -655,7 +672,15 @@ function pruneWatches() {
   }
 }
 async function collect(cwd) {
-  const [stdout, root, doctor] = await Promise.all([akitJson(cwd), worktreeRoot(cwd), akitDoctor(cwd)]);
+  const [root, akit] = await Promise.all([
+    worktreeRoot(cwd),
+    serialized(async () => {
+      const stdout2 = await akitJson(cwd);
+      const doctor2 = await akitDoctor(cwd);
+      return { stdout: stdout2, doctor: doctor2 };
+    })
+  ]);
+  const { stdout, doctor } = akit;
   const payload = JSON.parse(stdout);
   const analysis = normalizeList(payload);
   const descriptions = await readDescriptions(analysis.items);
