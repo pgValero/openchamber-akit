@@ -71,7 +71,6 @@ host.storage
 root.innerHTML = `
   <div class="akit-panel">
     <div class="head">
-      <span class="title">akit</span>
       <span class="count" hidden></span>
       <span class="spacer"></span>
       <button class="icon-btn" type="button" data-refresh title="Refresh" aria-label="Refresh"><span class="glyph">↻</span></button>

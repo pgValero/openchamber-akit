@@ -314,7 +314,6 @@ ${fn}`;var On=`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" vi
 `;var J=Ro(),re=document.querySelector("#root"),gn="uv tool install federated-agent-kits",be={skills:{icon:On,color:"var(--oc-info)"},rules:{icon:Po,color:"var(--oc-warning)"},agents:{icon:An,color:"var(--oc-primary)"},harnesses:{icon:hn,color:"var(--oc-success)"},unmanaged:{icon:Rn,color:"var(--oc-muted)"},doctor:{icon:Po,color:"var(--oc-error)"}},W=null,me="",Te=null,Se=null,Ge=!1,bt=!1,qe=!1,Je=0,ae="",fe=!1,Ee={project:!0,global:!0},Lo=!1,mn=null,ce={project:!1,global:!1},xt={},q=new Set,yt=new Map;function He(){Lo&&(clearTimeout(mn),mn=setTimeout(()=>{let e={};for(let[t,o]of yt)o.size&&(e[t]=[...o]);J.storage.set("prefs",{expanded:e,collapsed:[...q]}).catch(()=>{})},300))}J.storage.get("prefs").then(e=>{if(e&&typeof e=="object"){if(e.expanded&&typeof e.expanded=="object")for(let[t,o]of Object.entries(e.expanded))Array.isArray(o)&&yt.set(t,new Set(o.filter(s=>typeof s=="string")));if(Array.isArray(e.collapsed))for(let t of e.collapsed)typeof t=="string"&&q.add(t)}Lo=!0,j()}).catch(()=>{Lo=!0});re.innerHTML=`
   <div class="akit-panel">
     <div class="head">
-      <span class="title">akit</span>
       <span class="count" hidden></span>
       <span class="spacer"></span>
       <button class="icon-btn" type="button" data-refresh title="Refresh" aria-label="Refresh"><span class="glyph">\u21BB</span></button>
