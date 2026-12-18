@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { chmod, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -118,6 +118,49 @@ test('service caches briefly and bypasses the cache on fresh=1', async (t) => {
   await get(true);
   calls = (await readFile(counter, 'utf8')).trim().split('\n').length;
   assert.equal(calls, 2);
+});
+
+test('service returns file contents and descriptions for content search', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'akit-bin-'));
+  const cacheDir = await mkdtemp(join(tmpdir(), 'akit-cache-'));
+  const cwd = await mkdtemp(join(tmpdir(), 'akit-cwd-'));
+  const skillDir = join(cacheDir, 'skills', 'demo');
+  await mkdir(skillDir, { recursive: true });
+  const file = join(skillDir, 'SKILL.md');
+  await writeFile(file, '---\nname: demo\ndescription: Demo skill\n---\n# Demo\nneedle-body-text\n');
+  const payload = {
+    manifests: { user: null, project: '/repo/.akit.yaml' },
+    subscriptions: [
+      {
+        kind: 'skills',
+        name: 'demo',
+        source: 'https://github.com/acme/kits',
+        scope: 'project',
+        resolved_to: cacheDir,
+        problem: null,
+        parts: [{ name: 'demo', found_as: 'demo', relative: 'skills/demo', targets: [] }],
+      },
+    ],
+  };
+  await writeFile(
+    join(dir, 'akit'),
+    `#!/bin/sh\nif [ "$1" = "doctor" ]; then\nprintf '{"healthy":true,"findings":[]}\\n'\nexit 0\nfi\ncat <<'EOF'\n${JSON.stringify(payload)}\nEOF\n`,
+  );
+  await chmod(join(dir, 'akit'), 0o755);
+  const servicePort = String(port++);
+  const child = await startService({
+    PATH: `${dir}:${process.env.PATH}`,
+    OPENCHAMBER_SERVICE_PORT: servicePort,
+    OPENCHAMBER_SERVICE_TOKEN: TOKEN,
+  });
+  t.after(() => child.kill());
+  const res = await fetch(`http://127.0.0.1:${servicePort}/inventory?cwd=${encodeURIComponent(cwd)}`, {
+    headers: { Authorization: `Bearer ${TOKEN}` },
+  });
+  const body = await res.json();
+  assert.equal(res.status, 200);
+  assert.match(body.contents[file], /needle-body-text/);
+  assert.equal(body.descriptions[file], 'Demo skill');
 });
 
 test('service reports a crashed akit without the install hint', async (t) => {

@@ -571,21 +571,21 @@ async function worktreeRoot(cwd) {
   }
   return cwd;
 }
-async function readDescriptions(items) {
-  const out = {};
-  const seen = /* @__PURE__ */ new Set();
+var CONTENT_MAX_BYTES = 256 * 1024;
+async function readTexts(paths) {
+  const texts = {};
+  const unique = [...new Set(paths.filter(Boolean))];
   await Promise.all(
-    items.map(async (item) => {
-      if (!item.filePath || seen.has(item.filePath)) return;
-      seen.add(item.filePath);
+    unique.map(async (filePath) => {
       try {
-        out[item.filePath] = frontmatterDescription(await readFile2(item.filePath, "utf8"));
+        const info = await stat(filePath);
+        if (!info.isFile() || info.size > CONTENT_MAX_BYTES) return;
+        texts[filePath] = await readFile2(filePath, "utf8");
       } catch {
-        out[item.filePath] = null;
       }
     })
   );
-  return out;
+  return texts;
 }
 var cache = /* @__PURE__ */ new Map();
 var pending = /* @__PURE__ */ new Map();
@@ -608,10 +608,19 @@ async function collect(cwd) {
   const { stdout, doctor } = akit;
   const payload = JSON.parse(stdout);
   const analysis = normalizeList(payload);
-  const descriptions = await readDescriptions(analysis.items);
   const rendered = analysis.items.flatMap((item) => item.targets.map((target) => target.path));
   const unmanaged = await scanUnmanaged({ root, home: homedir(), rendered });
-  return { cwd, home: homedir(), analysis, descriptions, unmanaged, doctor };
+  const contents = await readTexts([
+    ...analysis.items.map((item) => item.filePath),
+    ...unmanaged.map((item) => item.path)
+  ]);
+  const descriptions = {};
+  for (const item of analysis.items) {
+    if (item.filePath) {
+      descriptions[item.filePath] = item.filePath in contents ? frontmatterDescription(contents[item.filePath]) : null;
+    }
+  }
+  return { cwd, home: homedir(), analysis, descriptions, contents, unmanaged, doctor };
 }
 async function inventory(cwd, fresh) {
   if (!cwd || !isAbsolute(cwd)) throw new Error("Missing or invalid folder.");

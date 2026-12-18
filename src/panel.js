@@ -79,7 +79,7 @@ root.innerHTML = `
       <button class="icon-btn action-refresh" type="button" data-refresh title="Refresh" aria-label="Refresh"><span class="glyph">↻</span></button>
     </div>
     <div class="filters">
-      <input class="search" type="search" placeholder="Filter by name or source" aria-label="Filter kits by name or source" />
+      <input class="search" type="search" placeholder="Filter by name, source or content" aria-label="Filter kits by name, source or content" />
       <button class="toggle" type="button" data-problems aria-pressed="false" title="Show only problems and unrendered targets">Problems</button>
       <button class="toggle glyph-toggle" type="button" data-collapse-all title="Collapse all groups" aria-label="Collapse or expand all groups">▲</button>
     </div>
@@ -292,6 +292,7 @@ function load(fresh = false) {
       data = {
         analysis: body.analysis,
         descriptions: body.descriptions ?? {},
+        contents: body.contents ?? {},
         unmanaged: body.unmanaged ?? [],
         doctor: body.doctor ?? { healthy: null, findings: [], error: null },
       };
@@ -447,6 +448,8 @@ function itemMatches(item, a) {
   if (!scopeMatches(item)) return false;
   if (problemsOnly && item.status !== 'problem' && item.status !== 'missing') return false;
   if (!query) return true;
+  const content = item.filePath ? data?.contents?.[item.filePath] : null;
+  if (content && String(content).toLowerCase().includes(query)) return true;
   return [item.name, item.foundAs, item.source, item.sourceLabel].some((value) =>
     String(value ?? '').toLowerCase().includes(query),
   );
@@ -456,6 +459,8 @@ function unmanagedMatches(item) {
   if (!scopeMatches(item)) return false;
   if (problemsOnly) return false;
   if (!query) return true;
+  const content = data?.contents?.[item.path];
+  if (content && String(content).toLowerCase().includes(query)) return true;
   return [item.name, item.path].some((value) => String(value ?? '').toLowerCase().includes(query));
 }
 
