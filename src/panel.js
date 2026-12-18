@@ -79,7 +79,7 @@ root.innerHTML = `
       <button class="icon-btn action-refresh" type="button" data-refresh title="Refresh" aria-label="Refresh"><span class="glyph">↻</span></button>
     </div>
     <div class="filters">
-      <input class="search" type="search" placeholder="Filter by name, source or target" aria-label="Filter kits by name, source or target" />
+      <input class="search" type="search" placeholder="Filter by name or source" aria-label="Filter kits by name or source" />
       <button class="toggle" type="button" data-problems aria-pressed="false" title="Show only problems and unrendered targets">Problems</button>
       <button class="toggle glyph-toggle" type="button" data-collapse-all title="Collapse all groups" aria-label="Collapse or expand all groups">▲</button>
     </div>
@@ -447,27 +447,16 @@ function itemMatches(item, a) {
   if (!scopeMatches(item)) return false;
   if (problemsOnly && item.status !== 'problem' && item.status !== 'missing') return false;
   if (!query) return true;
-  const values = [
-    item.name,
-    item.foundAs,
-    item.source,
-    item.sourceLabel,
-    item.problem,
-    item.relative,
-    item.filePath,
-    ...item.harnesses,
-  ];
-  const desc = item.filePath ? a?.descriptions?.[item.filePath] : null;
-  if (desc) values.push(desc);
-  for (const target of item.targets ?? []) values.push(target.harness, target.path, target.region);
-  return values.some((value) => String(value ?? '').toLowerCase().includes(query));
+  return [item.name, item.foundAs, item.source, item.sourceLabel].some((value) =>
+    String(value ?? '').toLowerCase().includes(query),
+  );
 }
 
 function unmanagedMatches(item) {
   if (!scopeMatches(item)) return false;
   if (problemsOnly) return false;
   if (!query) return true;
-  return [item.name, item.path, item.description].some((value) => String(value ?? '').toLowerCase().includes(query));
+  return [item.name, item.path].some((value) => String(value ?? '').toLowerCase().includes(query));
 }
 
 function unmanagedView(item) {
