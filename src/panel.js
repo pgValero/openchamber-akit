@@ -12,7 +12,7 @@ const INSTALL_COMMAND = 'uv tool install federated-agent-kits';
 const KIND_STYLES = {
   skills: { icon: skillIcon, color: 'var(--oc-info)' },
   rules: { icon: ruleIcon, color: 'var(--oc-warning)' },
-  agents: { icon: agentIcon, color: 'color-mix(in oklab, var(--oc-primary) 45%, var(--oc-error))' },
+  agents: { icon: agentIcon, color: 'var(--akit-agents)' },
   harnesses: { icon: harnessIcon, color: 'var(--oc-success)' },
   unmanaged: { icon: akitIcon, color: 'var(--oc-muted)' },
   doctor: { icon: ruleIcon, color: 'var(--oc-error)' },
