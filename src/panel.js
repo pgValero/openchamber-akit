@@ -604,6 +604,20 @@ function errorBox(message) {
   return box;
 }
 
+function summaryState() {
+  const counts = data?.analysis?.counts;
+  if (!counts) return { text: '', severe: false, total: 0 };
+  const parts = [];
+  if (counts.problems) parts.push(`${counts.problems} problem${counts.problems === 1 ? '' : 's'}`);
+  if (counts.notRendered) parts.push(`${counts.notRendered} not rendered`);
+  if (counts.collisions) parts.push(`${counts.collisions} collision${counts.collisions === 1 ? '' : 's'}`);
+  return {
+    text: parts.join(' · '),
+    severe: counts.problems > 0 || counts.collisions > 0,
+    total: counts.problems + counts.notRendered + counts.collisions,
+  };
+}
+
 function visibleGroupKeys() {
   const a = data?.analysis;
   if (!a) return [];
@@ -612,7 +626,7 @@ function visibleGroupKeys() {
     if (group.items.some((item) => itemMatches(item, a))) keys.push(group.kind);
   }
   if ((data.unmanaged ?? []).some(unmanagedMatches)) keys.push('unmanaged');
-  if ((data.doctor?.findings ?? []).length) keys.push('doctor');
+  if ((data.doctor?.findings ?? []).length || summaryState().text) keys.push('doctor');
   return keys;
 }
 
@@ -631,15 +645,8 @@ function render() {
   ui.refresh.classList.toggle('busy', loading);
 
   const rows = [];
-
-  if (a && (counts.problems > 0 || counts.collisions > 0 || counts.notRendered > 0)) {
-    const severe = counts.problems > 0 || counts.collisions > 0;
-    const parts = [];
-    if (counts.problems) parts.push(`${counts.problems} problem${counts.problems === 1 ? '' : 's'}`);
-    if (counts.notRendered) parts.push(`${counts.notRendered} not rendered`);
-    if (counts.collisions) parts.push(`${counts.collisions} collision${counts.collisions === 1 ? '' : 's'}`);
-    rows.push(el('div', `banner ${severe ? 'err' : 'warn'}`, parts.join(' · ')));
-  }
+  const findings = a ? data.doctor?.findings ?? [] : [];
+  const summary = a ? summaryState() : { text: '', severe: false, total: 0 };
 
   if (a && error) rows.push(errorBox(error));
 
@@ -650,59 +657,6 @@ function render() {
   } else if (error && !a) {
     rows.push(errorBox(error));
   } else if (a) {
-    const findings = data.doctor?.findings ?? [];
-    if (findings.length) {
-      const collapsed = !filtering && collapsedGroups.has('doctor');
-      const style = KIND_STYLES.doctor;
-      const header = el('button', 'group');
-      header.type = 'button';
-      header.setAttribute('aria-expanded', String(!collapsed));
-      header.style.setProperty('--kind', style.color);
-      header.append(icon(style.icon, style.color));
-      header.append(el('span', 'group-label', 'AKIT DOCTOR'));
-      header.append(el('span', 'group-count', String(findings.length)));
-      header.append(el('span', 'group-caret', collapsed ? '▸' : '▾'));
-      if (filtering) header.title = 'Clear the filter to collapse groups';
-      header.addEventListener('click', () => {
-        if (filtering) return;
-        if (collapsedGroups.has('doctor')) collapsedGroups.delete('doctor');
-        else collapsedGroups.add('doctor');
-        scheduleSave();
-        render();
-      });
-      rows.push(header);
-      if (!collapsed) {
-        for (const finding of findings) {
-          const row = el('div', 'finding');
-          row.append(el('span', 'bang', '!'));
-          const body = el('div', 'finding-body');
-          body.append(el('div', 'finding-what', finding.what || finding.check));
-          if (finding.fix) {
-            const fix = el('div', 'finding-fix');
-            fix.append(el('span', '', finding.fix));
-            fix.append(copyAction(finding.fix, 'Fix copied', 'copy', 'Copy fix command'));
-            body.append(fix);
-          }
-          row.append(body);
-          rows.push(row);
-        }
-      }
-    }
-    for (const collision of a.collisions) {
-      if (query && !`${collision.kind} ${collision.name} ${collision.wantedBy.map((w) => w.sourceLabel).join(' ')}`.toLowerCase().includes(query)) {
-        continue;
-      }
-      const row = el('div', 'collision');
-      row.append(el('span', 'bang', '!'));
-      row.append(
-        el(
-          'span',
-          '',
-          `${collision.kind} "${collision.name}" is wanted by ${collision.wantedBy.map((w) => `${w.sourceLabel} (${w.scope})`).join(', ')}`,
-        ),
-      );
-      rows.push(row);
-    }
     if (!a.items.length) {
       if (!a.manifests.project && !a.manifests.user) {
         rows.push(empty('No akit manifests here.', 'No .akit.yaml in this project and no global manifest.yaml.'));
@@ -804,18 +758,15 @@ function render() {
   ui.scroll.replaceChildren(...rows);
 
   const harnesses = a?.harnesses ?? [];
-  ui.footer.hidden = !harnesses.length;
-  if (!harnesses.length) {
-    ui.footer.replaceChildren();
-    return;
-  }
+  const list = [];
+  if (harnesses.length) {
   const hStyle = KIND_STYLES.harnesses;
   const header = el('div', 'group static');
   header.style.setProperty('--kind', hStyle.color);
   header.append(icon(hStyle.icon, hStyle.color));
   header.append(el('span', 'group-label', 'HARNESSES'));
   header.append(el('span', 'group-count', String(harnesses.length)));
-  const list = [header];
+  list.push(header);
   for (const harness of harnesses) {
     const kinds = harness.kinds.join(', ');
     const sending = Object.entries(harness.sending).map(([kind, door]) => `${kind} via ${door}`);
@@ -843,6 +794,61 @@ function render() {
     row.append(mark);
     list.push(row);
   }
+  }
+  if (summary.text || findings.length || (a?.collisions ?? []).length) {
+    const collapsed = !filtering && collapsedGroups.has('doctor');
+    const style = KIND_STYLES.doctor;
+    const header = el('button', 'group');
+    header.type = 'button';
+    header.setAttribute('aria-expanded', String(!collapsed));
+    header.style.setProperty('--kind', style.color);
+    header.append(icon(style.icon, style.color));
+    header.append(el('span', 'group-label', 'AKIT DOCTOR'));
+    header.append(el('span', 'group-count', String(findings.length || summary.total)));
+    header.append(el('span', 'group-caret', collapsed ? '▸' : '▾'));
+    if (filtering) header.title = 'Clear the filter to collapse groups';
+    header.addEventListener('click', () => {
+      if (filtering) return;
+      if (collapsedGroups.has('doctor')) collapsedGroups.delete('doctor');
+      else collapsedGroups.add('doctor');
+      scheduleSave();
+      render();
+    });
+    list.push(header);
+    if (!collapsed) {
+      if (summary.text) list.push(el('div', `banner ${summary.severe ? 'err' : 'warn'}`, summary.text));
+      for (const collision of a?.collisions ?? []) {
+        if (query && !`${collision.kind} ${collision.name} ${collision.wantedBy.map((w) => w.sourceLabel).join(' ')}`.toLowerCase().includes(query)) {
+          continue;
+        }
+        const row = el('div', 'collision');
+        row.append(el('span', 'bang', '!'));
+        row.append(
+          el(
+            'span',
+            '',
+            `${collision.kind} "${collision.name}" is wanted by ${collision.wantedBy.map((w) => `${w.sourceLabel} (${w.scope})`).join(', ')}`,
+          ),
+        );
+        list.push(row);
+      }
+      for (const finding of findings) {
+        const row = el('div', 'finding');
+        row.append(el('span', 'bang', '!'));
+        const body = el('div', 'finding-body');
+        body.append(el('div', 'finding-what', finding.what || finding.check));
+        if (finding.fix) {
+          const fix = el('div', 'finding-fix');
+          fix.append(el('span', '', finding.fix));
+          fix.append(copyAction(finding.fix, 'Fix copied', 'copy', 'Copy fix command'));
+          body.append(fix);
+        }
+        row.append(body);
+        list.push(row);
+      }
+    }
+  }
+  ui.footer.hidden = !list.length;
   ui.footer.replaceChildren(...list);
 }
 
