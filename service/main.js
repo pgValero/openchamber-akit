@@ -477,7 +477,8 @@ if (!PORT || !TOKEN) {
 }
 var host = createServiceHost({ env: process.env });
 var MAX_OUTPUT = 20 * 1024 * 1024;
-var CACHE_MS = 2e3;
+var CACHE_MS = 15e3;
+var ANSWER_MS = 8e3;
 var AKIT_LIST_TIMEOUT_MS = 3e5;
 function run(cmd, args, { cwd, timeout }) {
   return new Promise((resolve2, reject) => {
@@ -739,7 +740,8 @@ var server = http.createServer((req, res) => {
   }
   if (url.pathname === "/inventory" && req.method === "GET") {
     const fresh = url.searchParams.get("fresh") === "1";
-    inventory(url.searchParams.get("cwd") ?? "", fresh).then(
+    const slow = new Promise((resolve2) => setTimeout(resolve2, ANSWER_MS, { pending: true }));
+    Promise.race([inventory(url.searchParams.get("cwd") ?? "", fresh), slow]).then(
       (body) => json(res, 200, body),
       (e) => json(res, 500, { error: String(e?.message ?? e) })
     );

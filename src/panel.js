@@ -6,7 +6,8 @@ import agentIcon from '../assets/agent.svg';
 import harnessIcon from '../assets/harness.svg';
 import akitIcon from '../icon.svg';
 
-const host = connectHost();
+// akit list can take minutes through uvx; the service allows it 300 s.
+const host = connectHost({ requestTimeoutMs: 330000 });
 const root = document.querySelector('#root');
 const INSTALL_COMMAND = 'uv tool install federated-agent-kits';
 const KIND_STYLES = {
@@ -274,21 +275,27 @@ function load(fresh = false) {
   const myCwd = cwd;
   const myToken = ++token;
   render();
-  host
-    .serviceRequest({
-      method: 'GET',
-      path: '/inventory',
-      query: fresh ? { cwd: myCwd, fresh: '1' } : { cwd: myCwd },
-    })
-    .then((result) => {
-      if (myToken !== token || myCwd !== cwd) return;
+  const fetchInventory = async () => {
+    for (let attempt = 0; ; attempt++) {
+      const result = await host.serviceRequest({
+        method: 'GET',
+        path: '/inventory',
+        query: fresh && attempt === 0 ? { cwd: myCwd, fresh: '1' } : { cwd: myCwd },
+      });
       let body;
       try {
         body = JSON.parse(result.body);
       } catch {
         throw new Error(`Unexpected service answer (HTTP ${result.status}).`);
       }
-      if (result.status !== 200 || body.error) throw new Error(body.error || `HTTP ${result.status}`);
+      if (result.status === 200 && body.pending && myToken === token) continue;
+      return { status: result.status, body };
+    }
+  };
+  fetchInventory()
+    .then(({ status, body }) => {
+      if (myToken !== token || myCwd !== cwd) return;
+      if (status !== 200 || body.error) throw new Error(body.error || `HTTP ${status}`);
       data = {
         analysis: body.analysis,
         descriptions: body.descriptions ?? {},

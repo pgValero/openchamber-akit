@@ -17,7 +17,8 @@ if (!PORT || !TOKEN) {
 
 const host = createServiceHost({ env: process.env });
 const MAX_OUTPUT = 20 * 1024 * 1024;
-const CACHE_MS = 2000;
+const CACHE_MS = 15000;
+const ANSWER_MS = 8000;
 const AKIT_LIST_TIMEOUT_MS = 300000;
 
 function run(cmd, args, { cwd, timeout }) {
@@ -297,7 +298,9 @@ const server = http.createServer((req, res) => {
   }
   if (url.pathname === '/inventory' && req.method === 'GET') {
     const fresh = url.searchParams.get('fresh') === '1';
-    inventory(url.searchParams.get('cwd') ?? '', fresh).then(
+    // The host drops requests that take too long; answer {pending} and let the panel ask again.
+    const slow = new Promise((resolve) => setTimeout(resolve, ANSWER_MS, { pending: true }));
+    Promise.race([inventory(url.searchParams.get('cwd') ?? '', fresh), slow]).then(
       (body) => json(res, 200, body),
       (e) => json(res, 500, { error: String(e?.message ?? e) }),
     );
