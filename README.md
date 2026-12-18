@@ -1,6 +1,6 @@
 # akit for OpenChamber
 
-OpenChamber extension equivalent to [herdr-akit](https://github.com/pgValero/herdr-akit): adds an `akit` panel to the right-hand rail showing what `akit` has configured for the active project: skills, rules and agents, their scope (project/global), source, pin, harnesses they render to, and problems or collisions.
+OpenChamber extension that adds an `akit` panel to the right-hand rail showing what `akit` has configured for the active project: skills, rules and agents, their scope (project/global), source, pin, harnesses they render to, and problems or collisions.
 
 It reads `akit list --json` in the active project's folder and never changes anything on its own. The only writes are the explicit **Update project** / **Update global** buttons, which run `akit update --project --json` / `akit update --global --json` (fetch sources, move pins and render).
 
