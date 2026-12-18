@@ -478,7 +478,7 @@ if (!PORT || !TOKEN) {
 var host = createServiceHost({ env: process.env });
 var MAX_OUTPUT = 20 * 1024 * 1024;
 var CACHE_MS = 2e3;
-var AKIT_LIST_TIMEOUT_MS = 12e4;
+var AKIT_LIST_TIMEOUT_MS = 3e5;
 function run(cmd, args, { cwd, timeout }) {
   return new Promise((resolve2, reject) => {
     execFile(cmd, args, { cwd, timeout, maxBuffer: MAX_OUTPUT, encoding: "utf8" }, (error, stdout, stderr) => {

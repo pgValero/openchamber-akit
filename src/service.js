@@ -18,7 +18,7 @@ if (!PORT || !TOKEN) {
 const host = createServiceHost({ env: process.env });
 const MAX_OUTPUT = 20 * 1024 * 1024;
 const CACHE_MS = 2000;
-const AKIT_LIST_TIMEOUT_MS = 120000;
+const AKIT_LIST_TIMEOUT_MS = 300000;
 
 function run(cmd, args, { cwd, timeout }) {
   return new Promise((resolve, reject) => {
