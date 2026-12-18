@@ -7,3 +7,4 @@ node_modules/
 
 # local test skill, never commit
 .opencode/skills/akit-panel-preview/
+.opencode/agents/akit-panel-preview.md
