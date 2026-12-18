@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { readFile as readFile2, stat } from "node:fs/promises";
 import http from "node:http";
 import { homedir } from "node:os";
-import { isAbsolute } from "node:path";
+import { isAbsolute, join as join2 } from "node:path";
 
 // node_modules/@openchamber/sdk/dist/scrollbar-style.js
 var GUEST_SCROLLING_ATTRIBUTE = "data-oc-scrolling";
@@ -638,10 +638,15 @@ var json = (res, status, body) => {
 var FILE_MAX_BYTES = 1024 * 1024;
 async function readFileForViewer(filePath) {
   if (!filePath || !isAbsolute(filePath)) throw new Error("Missing or invalid file.");
-  const info = await stat(filePath).catch(() => null);
+  let target = filePath;
+  let info = await stat(target).catch(() => null);
+  if (info?.isDirectory()) {
+    target = join2(filePath, "SKILL.md");
+    info = await stat(target).catch(() => null);
+  }
   if (!info?.isFile()) throw new Error(`File not found: ${filePath}`);
   if (info.size > FILE_MAX_BYTES) throw new Error(`File is too large to show (${Math.ceil(info.size / 1024)} KB).`);
-  return { path: filePath, content: await readFile2(filePath, "utf8") };
+  return { path: target, content: await readFile2(target, "utf8") };
 }
 var UPDATE_TIMEOUT = 12e4;
 var updateJob = null;

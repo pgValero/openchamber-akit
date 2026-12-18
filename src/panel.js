@@ -192,17 +192,17 @@ function closeViewer() {
   ui.viewerCode.textContent = '';
 }
 
-function openButton(path, name) {
+function openButton(path, name, disabledTitle = '') {
   const button = el('button', 'item-open', '↗');
   button.type = 'button';
-  if (path) {
+  if (path && !disabledTitle) {
     button.title = `Open ${path}`;
     button.setAttribute('aria-label', `Open ${name} file`);
     button.addEventListener('click', () => openViewer(path, name));
   } else {
     button.disabled = true;
-    button.title = 'No source file';
-    button.setAttribute('aria-label', 'No source file');
+    button.title = disabledTitle || 'No source file';
+    button.setAttribute('aria-label', button.title);
   }
   return button;
 }
@@ -475,7 +475,6 @@ function unmanagedView(item) {
   const open = expanded.has(item.key);
   const style = KIND_STYLES[item.kind] ?? KIND_STYLES.skills;
   const wrap = el('div', `item${open ? ' open' : ''}`);
-  const headRow = el('div', 'item-head-row');
   const head = el('button', 'item-head');
   head.type = 'button';
   head.setAttribute('aria-expanded', String(open));
@@ -491,19 +490,17 @@ function unmanagedView(item) {
     scheduleSave();
     render();
   });
-  headRow.append(head);
-  headRow.append(openButton(item.path, item.name));
-  wrap.append(headRow);
+  wrap.append(head);
 
   if (open && item.description) wrap.append(el('div', 'desc', item.description));
   if (open) {
     const detail = el('div', 'detail');
     detail.append(kv('kind', item.kind === 'agents' ? 'agent' : 'skill'));
-    detail.append(
-      kv('path', item.path, {
-        copy: { value: item.path, message: 'Path copied', title: 'Copy path' },
-      }),
-    );
+    const pathRow = kv('path', item.path, {
+      copy: { value: item.path, message: 'Path copied', title: 'Copy path' },
+    });
+    pathRow.append(openButton(item.path, item.name));
+    detail.append(pathRow);
     wrap.append(detail);
   }
   return wrap;
@@ -525,7 +522,6 @@ function itemView(item, a) {
           : { glyph: '–', cls: 'dim', tip: 'No harness targets' };
 
   const wrap = el('div', `item${open ? ' open' : ''}`);
-  const headRow = el('div', 'item-head-row');
   const head = el('button', 'item-head');
   head.type = 'button';
   head.setAttribute('aria-expanded', String(open));
@@ -542,9 +538,7 @@ function itemView(item, a) {
     scheduleSave();
     render();
   });
-  headRow.append(head);
-  headRow.append(openButton(item.filePath, item.name));
-  wrap.append(headRow);
+  wrap.append(head);
 
   if (open && desc) wrap.append(el('div', 'desc', desc));
 
@@ -581,6 +575,7 @@ function itemView(item, a) {
       path.title = `${text}\nClick to copy path`;
       path.addEventListener('click', () => copyText(target.path, 'Path copied'));
       val.append(path);
+      val.append(openButton(target.path, `${item.name} for ${target.harness || 'harness'}`, target.rendered ? '' : 'Not rendered'));
       val.append(el('span', `target-state ${target.rendered ? 'ok' : 'warn'}`, target.rendered ? 'rendered' : 'missing'));
       row.append(val);
       detail.append(row);

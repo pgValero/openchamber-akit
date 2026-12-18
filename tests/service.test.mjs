@@ -195,6 +195,10 @@ test('service reads a file for the panel viewer', async (t) => {
   assert.equal(missing.status, 404);
   const relative = await get('relative.md');
   assert.equal(relative.status, 404);
+  const skillDir = join(file, '..');
+  const fromDir = await get(skillDir);
+  assert.equal(fromDir.status, 200);
+  assert.equal((await fromDir.json()).content, '---\nname: x\n---\n# X\n');
 });
 
 test('service rejects bad folder and unauthorized calls', async (t) => {
