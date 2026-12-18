@@ -478,6 +478,7 @@ if (!PORT || !TOKEN) {
 var host = createServiceHost({ env: process.env });
 var MAX_OUTPUT = 20 * 1024 * 1024;
 var CACHE_MS = 2e3;
+var AKIT_LIST_TIMEOUT_MS = 12e4;
 function run(cmd, args, { cwd, timeout }) {
   return new Promise((resolve2, reject) => {
     execFile(cmd, args, { cwd, timeout, maxBuffer: MAX_OUTPUT, encoding: "utf8" }, (error, stdout, stderr) => {
@@ -498,12 +499,12 @@ async function akitJson(cwd) {
   let missing = false;
   const attempt = async () => {
     try {
-      const r = await run("akit", ["list", "--json"], { cwd, timeout: 2e4 });
+      const r = await run("akit", ["list", "--json"], { cwd, timeout: AKIT_LIST_TIMEOUT_MS });
       if (r.code === 0 && r.stdout.trim()) return r.stdout;
       detail = (r.stderr || r.stdout || `akit exited ${r.code}`).trim();
       return null;
     } catch (e) {
-      detail = String(e?.message ?? e);
+      detail = e?.code === "ETIMEDOUT" ? `akit list --json timed out after ${AKIT_LIST_TIMEOUT_MS / 1e3} seconds` : String(e?.message ?? e);
       missing = /not found|no such file|cannot start|ENOENT|program not found/i.test(detail);
       if (!missing) throw new Error(detail);
       return null;
@@ -518,7 +519,10 @@ async function akitJson(cwd) {
   }
   if (!missing) throw new Error(detail);
   try {
-    const r = await run("uvx", ["--from", "federated-agent-kits", "akit", "list", "--json"], { cwd, timeout: 6e4 });
+    const r = await run("uvx", ["--from", "federated-agent-kits", "akit", "list", "--json"], {
+      cwd,
+      timeout: AKIT_LIST_TIMEOUT_MS
+    });
     if (r.code === 0 && r.stdout.trim()) return r.stdout;
     detail = `${detail}
 uvx: ${(r.stderr || r.stdout || `exited ${r.code}`).trim()}`;
